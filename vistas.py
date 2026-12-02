@@ -1,8 +1,10 @@
 import streamlit as st
+from fuentes import MEDIOS_MAPA
 
 def renderizar_interfaz_vista(vista: str, fecha_str: str):
     enfoque = "Todo (Acclaim Energy + Sector Eléctrico)"
-    organismo = "Todos los organismos"
+    filtro_especifico = "Todos los sitios prioritarios"
+    opciones_medios = ["Todos los sitios prioritarios"] + list(MEDIOS_MAPA.keys())
 
     if vista == "Inicio":
         enfoque = st.radio(
@@ -23,7 +25,7 @@ def renderizar_interfaz_vista(vista: str, fecha_str: str):
     elif vista == "Organismos":
         st.subheader("Módulo de Organismos Gubernamentales y Reportes Oficiales")
         st.caption(f"Rastreo institucional vigente ({fecha_str}) en dependencias reguladoras y operativas de México.")
-        organismo = st.selectbox(
+        filtro_especifico = st.selectbox(
             "Filtrar por dependencia u organismo:",
             [
                 "Todos los organismos", "SENER (Secretaría de Energía)",
@@ -44,7 +46,8 @@ def renderizar_interfaz_vista(vista: str, fecha_str: str):
 
     elif vista == "Regulaciones":
         st.subheader("Módulo de Regulaciones del Mercado Eléctrico")
-        st.caption(f"Seguimiento normativo vigente ({fecha_str}): Código de Red, NOMs, DOF y reglas del MEM.")
+        st.caption(f"Seguimiento normativo vigente ({fecha_str}) con prioridad en medios especializados y portales oficiales.")
+        filtro_especifico = st.selectbox("Priorizar medio o fuente:", opciones_medios)
         c1, c2, c3 = st.columns(3)
         if c1.button("Código de Red y Cumplimiento", use_container_width=True):
             st.session_state.consulta_rapida = "Actualizaciones, criterios y obligaciones del Código de Red para centros de carga"
@@ -57,6 +60,7 @@ def renderizar_interfaz_vista(vista: str, fecha_str: str):
     else:
         st.subheader("Módulo de Noticias Generales del Sector Eléctrico")
         st.caption(f"Cobertura periodística especializada vigente ({fecha_str}) en México y Latinoamérica.")
+        filtro_especifico = st.selectbox("Priorizar medio periodístico:", opciones_medios)
         c1, c2, c3 = st.columns(3)
         if c1.button("Inversión y Nearshoring Eléctrico", use_container_width=True):
             st.session_state.consulta_rapida = "Inversiones en infraestructura eléctrica, parques industriales y demanda por nearshoring"
@@ -67,4 +71,4 @@ def renderizar_interfaz_vista(vista: str, fecha_str: str):
         placeholder = "Ej. Proyectos fotovoltaicos aprobados o inversión en redes de transmisión..."
 
     pregunta = st.text_input("Consulta personalizada:", value=st.session_state.consulta_rapida, placeholder=placeholder)
-    return enfoque, organismo, pregunta
+    return enfoque, filtro_especifico, pregunta
