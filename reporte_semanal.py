@@ -1,177 +1,152 @@
 import os
-import re
-import smtplib
-from datetime import datetime
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
-from email.mime.application import MIMEApplication
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from google import genai
 from google.genai import types
 from tavily import TavilyClient
 from docx import Document
-from docx.shared import Inches, Pt, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml import OxmlElement, parse_xml
-from docx.oxml.ns import nsdecls, qn
+from docx.shared import RGBColor, Pt
 
-client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options={'timeout': 30000})
 tavily = TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
 
-ROJO_ACCLAIM = RGBColor(191, 13, 62)   # Pantone 193 (#BF0D3E)
-GRIS_ACCLAIM = RGBColor(117, 120, 123) # Cool Gray 9 (#75787B)
-TEXTO_OSCURO = RGBColor(51, 55, 59)
+EMPRESA = "Acclaim Energy"
+VOCERA = "María José Treviño"
 
-def generar_reporte():
-    temas = [
-        "mercado electrico mayorista Mexico CENACE CRE noticias semana",
-        "tarifas electricas CFE industria energia renovable Mexico Latinoamerica",
-        "Acclaim Energy Maria Jose Treviño mercado energetico noticias"
+DOMINIOS_EXCLUIDOS = [
+    "acclaimenergy.com", "acclaimenergy.com.mx",
+    "://acclaimenergy.com", "://acclaimenergy.com.mx"
+]
+
+SITIOS_PRIORITARIOS = [
+    "energiaadebate.com", "globalenergy.mx", "energymagazine.mx",
+    "e-management.mx", "electrica.mx", "energiahoy.com",
+    "eleconomista.com.mx", "eluniversal.com.mx", "forbes.com.mx",
+    "businessmexico.com.mx", "mexicoxport.com", "asolmex.org",
+    "amdee.org", "elfinanciero.com.mx", "milenio.com", "expansion.mx",
+    "cenace.gob.mx", "gob.mx", "cfe.mx", "cofece.mx"
+]
+
+ahora_mx = datetime.now(ZoneInfo("America/Mexico_City"))
+fecha_hoy = ahora_mx.strftime("%d/%m/%Y")
+hace_7_dias = (ahora_mx - timedelta(days=7)).strftime("%d/%m/%Y")
+anio_mes = ahora_mx.strftime("%Y %B")
+
+def recolectar_fuentes():
+    consultas = [
+        f"{EMPRESA} Mexico Latinoamerica {anio_mes}",
+        f"{VOCERA} Acclaim Energy {anio_mes}",
+        f"sector electrico energia Mexico SENER CNE CRE CENACE CFE {anio_mes}"
     ]
-    vistas, fuentes = set(), []
-    for consulta in temas:
-        res = tavily.search(query=consulta, search_depth="advanced", max_results=5, days=7)
-        for r in res['results']:
-            if r['url'] not in vistas:
-                vistas.add(r['url'])
-                fuentes.append(f"TÍTULO: {r['title']}\nURL: {r['url']}\nCONTENIDO: {r['content'][:1200]}")
+    resultados = []
+    # 1. Prioridad en tus 25 medios especializados y portales oficiales (últimos 7 días)
+    for q in consultas:
+        res_p = tavily.search(
+            query=q,
+            search_depth="advanced",
+            days=7,
+            max_results=6,
+            include_domains=SITIOS_PRIORITARIOS,
+            exclude_domains=DOMINIOS_EXCLUIDOS
+        )
+        resultados.extend(res_p.get('results', []))
 
+    # 2. Respaldo en medios externos confiables generales (últimos 7 días)
+    for q in consultas:
+        res_g = tavily.search(
+            query=q,
+            search_depth="advanced",
+            days=7,
+            max_results=4,
+            exclude_domains=DOMINIOS_EXCLUIDOS
+        )
+        resultados.extend(res_g.get('results', []))
+
+    vistas, limpias = set(), []
+    for r in resultados:
+        if r['url'] not in vistas and r.get('score', 0) >= 0.25:
+            vistas.add(r['url'])
+            limpias.append(f"TÍTULO: {r['title']}\nURL: {r['url']}\nCONTENIDO: {r['content'][:1200]}")
+    return limpias
+
+def generar_texto_reporte(fuentes):
     contexto = ("\n\n" + "=" * 20 + "\n\n").join(fuentes)
-    fecha_hoy = datetime.now().strftime("%Y-%m-%d")
+    prompt = f"""Eres analista senior de inteligencia corporativa y energética en México.
+Fecha exacta de emisión del reporte: {fecha_hoy} (Periodo cubierto: del {hace_7_dias} al {fecha_hoy}).
 
-    prompt = f"""
-    Eres un analista senior de inteligencia energética para Acclaim Energy.
-    Redacta un REPORTE SEMANAL EXHAUSTIVO Y EJECUTIVO del mercado eléctrico en México y Latinoamérica (Semana del {fecha_hoy}) basado EXCLUSIVAMENTE en las fuentes recopiladas abajo.
+Redacta un reporte ejecutivo semanal basado ÚNICAMENTE en las fuentes verídicas y recientes proporcionadas abajo.
 
-    ESTRUCTURA OBLIGATORIA:
-    ## 1. Resumen Ejecutivo
-    ## 2. Regulación, CENACE y Tarifas Eléctricas
-    ## 3. Generación, Transición Energética y Nearshoring
-    ## 4. Menciones del Sector y Acclaim Energy
+ESTRUCTURA OBLIGATORIA PARA CADA HALLAZGO (NO TE SALGAS DE ESTE FORMATO):
+Divide el reporte en dos grandes secciones:
+I. PRESENCIA DE ACCLAIM ENERGY Y MARÍA JOSÉ TREVIÑO
+II. TEMAS EN TENDENCIA DEL SECTOR ELÉCTRICO Y REGULACIÓN (MÉXICO / LATAM)
 
-    REGLAS DE FORMATO:
-    - Usa ## para los 4 títulos principales.
-    - Usa **negritas** para resaltar conceptos clave al inicio de cada viñeta o párrafo.
-    - Escribe los enlaces en formato legible: Nombre del Medio (URL).
-    - Prohibido inventar cifras o fechas que no estén en las fuentes.
+Dentro de cada sección, presenta cada noticia o tendencia exactamente así:
+TEMA: [Título corto con la idea principal o tendencia]
+RESUMEN: [Explicación clara y directa de 3 a 4 líneas con datos verídicos, organismo involucrado y fecha de publicación si aparece en la fuente]
+FUENTE: [Nombre del Medio u Organismo] | [URL completa exacta]
 
-    FUENTES DE LOS ÚLTIMOS 7 DÍAS:
-    {contexto}
-    """
+REGLAS ESTRICTAS:
+1. PROHIBIDO esconder los links dentro del párrafo; colócalos ÚNICAMENTE en la línea "FUENTE:" con la URL completa visible para que sea imposible perderla de vista.
+2. VIGENCIA Y VERACIDAD: Incluye solo hechos recientes vigentes alrededor de {fecha_hoy}. No inventes cifras, fechas ni enlaces. Si en alguna sección no hubo menciones esta semana, indícalo con claridad sin rellenar.
+
+FUENTES RECOPILADAS:
+{contexto}"""
 
     for modelo in ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]:
         try:
             resp = client.models.generate_content(
                 model=modelo,
                 contents=prompt,
-                config=types.GenerateContentConfig(temperature=0.2)
+                config=types.GenerateContentConfig(temperature=0.1)
             )
-            return resp.text, fecha_hoy
-        except Exception:
-            continue
-    raise RuntimeError("No se pudo generar el reporte.")
+            return resp.text
+        except Exception as err:
+            ultimo = err
+    raise ultimo
 
-def agregar_texto_formateado(parrafo, texto):
-    # Convierte **negritas** de Markdown en negritas reales de Word
-    partes = re.split(r'(\*\*.*?\*\*)', texto)
-    for parte in partes:
-        if parte.startswith('**') and parte.endswith('**'):
-            run = parrafo.add_run(parte[2:-2])
-            run.bold = True
-            run.font.color.rgb = TEXTO_OSCURO
-        else:
-            run = parrafo.add_run(parte)
-            run.font.color.rgb = TEXTO_OSCURO
-
-def crear_word_institucional(contenido, fecha):
+def guardar_word(texto_reporte):
     doc = Document()
-    estilo_normal = doc.styles['Normal']
-    estilo_normal.font.name = 'Calibri'
-    estilo_normal.font.size = Pt(11)
+    titulo = doc.add_heading(f"Reporte Semanal de Inteligencia Energética - {EMPRESA}", 0)
+    titulo.runs[0].font.color.rgb = RGBColor(191, 13, 62) # Pantone 193 Acclaim Energy
 
-    # --- ENCABEZADO CON LOGO ---
-    seccion = doc.sections[0]
-    header = seccion.header
-    p_head = header.paragraphs[0]
-    p_head.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    if os.path.exists("logo.png"):
-        p_head.add_run().add_picture("logo.png", width=Inches(1.6))
-    elif os.path.exists("logo.jpg"):
-        p_head.add_run().add_picture("logo.jpg", width=Inches(1.6))
+    sub = doc.add_paragraph(f"Fecha de generación: {fecha_hoy} | Vigencia: {hace_7_dias} al {fecha_hoy}")
+    sub.runs[0].font.color.rgb = RGBColor(117, 120, 123) # Cool Gray 9
+    doc.add_paragraph("_" * 65)
 
-    # --- PIE DE PÁGINA INSTITUCIONAL ---
-    footer = seccion.footer
-    p_foot = footer.paragraphs[0]
-    p_foot.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r_foot = p_foot.add_run("Acclaim Energy Advisors  |  innovation. expertise. results.  |  Reporte Confidencial de Inteligencia Energética")
-    r_foot.font.size = Pt(8.5)
-    r_foot.font.color.rgb = GRIS_ACCLAIM
-
-    # --- PORTADA / TÍTULO DEL REPORTE ---
-    p_titulo = doc.add_paragraph()
-    r_tit = p_titulo.add_run("REPORTE SEMANAL DE INTELIGENCIA ENERGÉTICA")
-    r_tit.bold = True
-    r_tit.font.size = Pt(18)
-    r_tit.font.color.rgb = ROJO_ACCLAIM
-
-    p_sub = doc.add_paragraph()
-    r_sub = p_sub.add_run(f"Mercado Eléctrico en México y Latinoamérica  •  Semana del {fecha}")
-    r_sub.bold = True
-    r_sub.font.size = Pt(11)
-    r_sub.font.color.rgb = GRIS_ACCLAIM
-
-    # Línea divisoria roja institucional
-    p_linea = doc.add_paragraph()
-    pPr = p_linea._p.get_or_add_pPr()
-    pBdr = parse_xml(f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="12" w:space="1" w:color="BF0D3E"/></w:pBdr>')
-    pPr.append(pBdr)
-
-    # --- CONTENIDO DEL REPORTE ---
-    for linea in contenido.split("\n"):
-        linea = linea.strip()
-        if not linea or linea == "---":
+    for linea in texto_reporte.split("\n"):
+        linea_limpia = linea.strip()
+        if not linea_limpia:
             continue
-        if linea.startswith("## "):
-            p_h = doc.add_paragraph()
-            p_h.paragraph_format.space_before = Pt(14)
-            p_h.paragraph_format.space_after = Pt(4)
-            r_h = p_h.add_run(linea.replace("## ", "").strip())
-            r_h.bold = True
-            r_h.font.size = Pt(13)
-            r_h.font.color.rgb = ROJO_ACCLAIM
-        elif linea.startswith("# "):
-            continue
-        elif linea.startswith("- ") or linea.startswith("* "):
-            p_b = doc.add_paragraph(style='List Bullet')
-            agregar_texto_formateado(p_b, linea[2:].strip())
+        if linea_limpia.startswith("I.") or linea_limpia.startswith("II."):
+            h = doc.add_heading(linea_limpia, level=1)
+            h.runs[0].font.color.rgb = RGBColor(191, 13, 62)
+        elif linea_limpia.startswith("TEMA:"):
+            p = doc.add_paragraph()
+            run = p.add_run(linea_limpia.replace("TEMA:", "").strip())
+            run.bold = True
+            run.font.size = Pt(12)
+            run.font.color.rgb = RGBColor(30, 35, 40)
+        elif linea_limpia.startswith("FUENTE:"):
+            p = doc.add_paragraph()
+            run = p.add_run(linea_limpia)
+            run.bold = True
+            run.font.size = Pt(9.5)
+            run.font.color.rgb = RGBColor(15, 82, 186) # Azul enlace visible
+            doc.add_paragraph("") # Espacio separador entre noticias
         else:
-            p_txt = doc.add_paragraph()
-            p_txt.paragraph_format.space_after = Pt(6)
-            agregar_texto_formateado(p_txt, linea)
+            p = doc.add_paragraph(linea_limpia.replace("RESUMEN:", "").strip())
+            p.runs[0].font.size = Pt(10.5)
 
-    nombre_archivo = f"Reporte_Mercado_Electrico_{fecha}.docx"
+    nombre_archivo = f"Reporte_Acclaim_Energy_{ahora_mx.strftime('%Y-%m-%d')}.docx"
     doc.save(nombre_archivo)
     return nombre_archivo
 
-def enviar_correo(archivo_docx, fecha):
-    msg = MIMEMultipart()
-    msg["From"] = os.environ["GMAIL_USER"]
-    msg["To"] = os.environ["CORREO_DESTINO"]
-    msg["Subject"] = f"REPORTE-MERCADO-ELECTRICO Semana {fecha}"
-
-    cuerpo = f"Adjunto se encuentra el Reporte Semanal de Inteligencia Energética correspondiente a la semana del {fecha}."
-    msg.attach(MIMEText(cuerpo, "plain", "utf-8"))
-
-    with open(archivo_docx, "rb") as f:
-        adjunto = MIMEApplication(f.read(), _subtype="vnd.openxmlformats-officedocument.wordprocessingml.document")
-        adjunto.add_header("Content-Disposition", "attachment", filename=archivo_docx)
-        msg.attach(adjunto)
-
-    with smtplib.SMTP_SSL("smtp." + "gmail.com", 465) as server:
-        server.login(os.environ["GMAIL_USER"], os.environ["GMAIL_APP_PASSWORD"])
-        server.send_message(msg)
-
 if __name__ == "__main__":
-    texto_reporte, fecha = generar_reporte()
-    nombre_word = crear_word_institucional(texto_reporte, fecha)
-    enviar_correo(nombre_word, fecha)
-    print("Reporte Word generado y enviado correctamente.")
+    fuentes = recolectar_fuentes()
+    if not fuentes:
+        texto = f"No se encontraron publicaciones verificables en medios externos entre el {hace_7_dias} y el {fecha_hoy}."
+    else:
+        texto = generar_texto_reporte(fuentes)
+    archivo_generado = guardar_word(texto)
+    print(f"Reporte generado exitosamente: {archivo_generado}")
