@@ -1,9 +1,9 @@
 import os
 import re
+import smtplib
+from email.message import EmailMessage
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
-import requests
-import msal
 from google import genai
 from google.genai import types
 from tavily import TavilyClient
@@ -153,23 +153,27 @@ def guardar_word(texto_reporte):
     doc.save(nombre_archivo)
     return nombre_archivo
 
-def subir_a_onedrive(nombre_archivo):
-    client_id = os.environ.get("ONEDRIVE_CLIENT_ID")
-    refresh_token = os.environ.get("ONEDRIVE_REFRESH_TOKEN")
-    if not client_id or not refresh_token:
-        print("Faltan credenciales de OneDrive en Secrets.")
-        return
-    app = msal.PublicClientApplication(client_id, authority="https://microsoftonline.com")
-    token_res = app.acquire_token_by_refresh_token(refresh_token, scopes=["Files.ReadWrite"])
-    if "access_token" in token_res:
-        headers = {"Authorization": f"Bearer {token_res['access_token']}", "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
-        url_subida = f"https://microsoft.com{nombre_archivo}:/content"
-        with open(nombre_archivo, "rb") as f:
-            r = requests.put(url_subida, headers=headers, data=f)
-        print("Subida a OneDrive:", r.status_code)
+def enviar_correo(nombre_archivo):
+    remitente = os.environ["GMAIL_USER"]
+    password = os.environ["GMAIL_APP_PASSWORD"]
+    destinatarios = [d.strip() for d in os.environ["CORREO_DESTINO"].split(",") if d.strip()]
+
+    msg = EmailMessage()
+    msg["Subject"] = f"Reporte Semanal de Inteligencia Energética - {EMPRESA} ({fecha_hoy})"
+    msg["From"] = remitente
+    msg["To"] = ", ".join(destinatarios)
+    msg.set_content(f"Buen día,\n\nSe adjunta el reporte semanal automatizado de inteligencia corporativa y tendencias del sector eléctrico correspondiente al periodo del {hace_7_dias} al {fecha_hoy}.\n\nSaludos,\nAcclaim Energy IA Agent")
+
+    with open(nombre_archivo, "rb") as f:
+        msg.add_attachment(f.read(), maintype="application", subtype="vnd.openxmlformats-officedocument.wordprocessingml.document", filename=nombre_archivo)
+
+    with smtplib.SMTP_SSL("://gmail.com", 465) as smtp:
+        smtp.login(remitente, password)
+        smtp.send_message(msg)
+    print(f"Correo enviado exitosamente a: {', '.join(destinatarios)}")
 
 if __name__ == "__main__":
     fuentes = recolectar_fuentes()
     texto = f"No se encontraron publicaciones verificables entre el {hace_7_dias} y el {fecha_hoy}." if not fuentes else generar_texto_reporte(fuentes)
     archivo = guardar_word(texto)
-    subir_a_onedrive(archivo)
+    enviar_correo(archivo)
