@@ -6,7 +6,8 @@ from google import genai
 from google.genai import types
 from tavily import TavilyClient
 from estilos import aplicar_identidad_acclaim, mostrar_logo_sidebar
-from fuentes import ejecutar_rastreo_especializado
+from fuentes import rastrear_vista_actual
+from vistas import renderizar_interfaz_vista
 
 @st.cache_resource
 def iniciar_clientes():
@@ -20,31 +21,38 @@ EMPRESA = "Acclaim Energy"
 st.set_page_config(page_title="Acclaim Energy IA Agent", layout="wide", initial_sidebar_state="expanded")
 aplicar_identidad_acclaim()
 
+if "vista_actual" not in st.session_state:
+    st.session_state.vista_actual = "Inicio"
 if "reglas_aprendidas" not in st.session_state:
     st.session_state.reglas_aprendidas = []
 if "consulta_rapida" not in st.session_state:
     st.session_state.consulta_rapida = ""
 
-# Fecha automática actual en México (Centro)
 ahora_mx = datetime.now(ZoneInfo("America/Mexico_City"))
-fecha_texto = ahora_mx.strftime("%d de %B de %Y")
+fecha_str = ahora_mx.strftime("%d/%m/%Y")
 anio_mes = ahora_mx.strftime("%Y %B")
 
-# --- BARRA LATERAL CON LOS APARTADOS DE ESPECIALIZACIÓN ---
+def cambiar_vista(nueva_vista):
+    st.session_state.vista_actual = nueva_vista
+    st.session_state.consulta_rapida = ""
+
 with st.sidebar:
     mostrar_logo_sidebar()
     st.divider()
-    st.markdown("**Especialidad de Investigación**")
-    especialidad = st.radio(
-        "Selecciona el módulo activo:",
-        [
-            "1. Organismos Gubernamentales y Reportes",
-            "2. Regulaciones del Mercado Eléctrico",
-            "3. Noticias Generales del Sector Eléctrico",
-            "4. Acclaim Energy y Vocera"
-        ]
-    )
-    st.caption(f"Vigencia automática activa: **{ahora_mx.strftime('%d/%m/%Y')}**")
+    st.markdown("**Buscadores Especializados**")
+    if st.button("Inicio (Buscador Principal)", use_container_width=True, type="primary" if st.session_state.vista_actual == "Inicio" else "secondary"):
+        cambiar_vista("Inicio")
+        st.rerun()
+    if st.button("Organismos Gubernamentales", use_container_width=True, type="primary" if st.session_state.vista_actual == "Organismos" else "secondary"):
+        cambiar_vista("Organismos")
+        st.rerun()
+    if st.button("Regulaciones del Mercado", use_container_width=True, type="primary" if st.session_state.vista_actual == "Regulaciones" else "secondary"):
+        cambiar_vista("Regulaciones")
+        st.rerun()
+    if st.button("Noticias del Sector Eléctrico", use_container_width=True, type="primary" if st.session_state.vista_actual == "Noticias" else "secondary"):
+        cambiar_vista("Noticias")
+        st.rerun()
+    st.caption(f"Vigencia automática: **{fecha_str}**")
     
     st.divider()
     st.markdown("**Memoria y Aprendizaje**")
@@ -60,21 +68,9 @@ with st.sidebar:
             st.session_state.reglas_aprendidas.append(nueva_regla.strip())
             st.rerun()
 
-# --- ENCABEZADO CORPORATIVO ---
 st.markdown(f'<div class="banner-acclaim"><div><h1>Acclaim Energy IA Agent</h1><p>Inteligencia de medios externos sobre {EMPRESA} y el Sector Eléctrico</p><div class="tagline-acclaim">innovation. expertise. results.</div></div></div>', unsafe_allow_html=True)
 
-st.info(f"**Módulo activo:** {especialidad} | **Fecha de consulta:** {ahora_mx.strftime('%d/%m/%Y %H:%M')} hrs")
-
-# --- CONSULTAS RÁPIDAS ---
-c1, c2, c3 = st.columns(3)
-if c1.button("Reportes SENER / CNE / CENACE", use_container_width=True):
-    st.session_state.consulta_rapida = "Últimos reportes técnicos, comunicados y acuerdos operativos publicados"
-if c2.button("Cambios Regulatorios y Normas", use_container_width=True):
-    st.session_state.consulta_rapida = "Nuevas regulaciones, normas oficiales y disposiciones del mercado eléctrico"
-if c3.button("Panorama y Noticias Hoy", use_container_width=True):
-    st.session_state.consulta_rapida = "Principales noticias, inversiones y demanda eléctrica en México"
-
-pregunta = st.text_input("Consulta personalizada:", value=st.session_state.consulta_rapida, placeholder="Escribe tu consulta sobre organismos, regulaciones, noticias o Acclaim Energy...")
+enfoque, organismo, pregunta = renderizar_interfaz_vista(st.session_state.vista_actual, fecha_str)
 
 def llamar_gemini(prompt_texto):
     for modelo in ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]:
@@ -89,13 +85,12 @@ if st.button("Investigar ahora", type="primary"):
     if not pregunta.strip():
         st.warning("Por favor escribe una consulta o selecciona una opción rápida.")
     else:
-        estado = st.status(f"Consultando fuentes prioritarias y oficiales ({ahora_mx.strftime('%d/%m/%Y')})...", expanded=True)
+        estado = st.status(f"Rastreando fuentes prioritarias y oficiales ({fecha_str})...", expanded=True)
         try:
             reglas = st.session_state.reglas_aprendidas
             filtro_extra = " ".join(reglas) if reglas else ""
-            
-            estado.write("1/2 Rastreando medios especializados y portales institucionales...")
-            limpias = ejecutar_rastreo_especializado(tavily, especialidad, pregunta, anio_mes, filtro_extra)
+            estado.write("1/2 Consultando medios especializados y portales institucionales...")
+            limpias = rastrear_vista_actual(tavily, st.session_state.vista_actual, enfoque, organismo, pregunta, anio_mes, filtro_extra)
             
             if not limpias:
                 estado.update(label="Sin hallazgos recientes", state="complete", expanded=False)
@@ -104,27 +99,24 @@ if st.button("Investigar ahora", type="primary"):
                 contexto = ("\n\n" + "=" * 20 + "\n\n").join(limpias)
                 aprendizaje = ("\nREGLAS APRENDIDAS OBLIGATORIAS:\n" + "\n".join(f"- {r}" for r in reglas)) if reglas else ""
                 estado.write("2/2 Redactando reporte ejecutivo actualizado...")
-                
-                prompt = f"""Eres un analista senior de inteligencia regulatoria y energética en México.
-Fecha actual de la consulta: {ahora_mx.strftime('%d/%m/%Y')}.
-Módulo especializado activo: {especialidad}.
-Redacta un reporte COMPLETO, DETALLADO y VIGENTE basado únicamente en las fuentes proporcionadas.{aprendizaje}
+                prompt = f"""Eres analista senior de inteligencia corporativa y regulatoria del sector energético en México.
+Fecha de consulta: {fecha_str}. Módulo activo: {st.session_state.vista_actual} ({enfoque} / {organismo}).
+Redacta un reporte COMPLETO, DETALLADO y VIGENTE basado únicamente en estas fuentes.{aprendizaje}
+REGLAS:
+1) Prioriza los hechos y reportes más recientes cercanos a {fecha_str} e indica la fecha de publicación si aparece.
+2) Incrusta cada enlace Markdown [Nombre del Medio u Organismo](URL) directamente dentro del párrafo donde lo citas (no hagas lista de fuentes al final).
+3) Detalla qué dependencia emitió cada reporte/regulación y su impacto en el mercado eléctrico.
+4) No inventes datos ni cifras.
 
-REGLAS ESTRICTAS:
-1) PRIORIDAD DE VIGENCIA: Da prioridad a los hechos, acuerdos, reportes y noticias más recientes cercanos a {ahora_mx.strftime('%d/%m/%Y')}. Indica claramente la fecha de cada hecho o publicación si aparece en la fuente.
-2) ENLACES INCRUSTADOS: NO pongas lista de fuentes al final. Incrusta cada enlace Markdown [Nombre del Medio u Organismo](URL) directamente dentro del párrafo o viñeta donde citas la información.
-3) RIGOR INSTITUCIONAL: Si el módulo es de Organismos Gubernamentales o Regulaciones, especifica qué dependencia (SENER, CNE, CRE, CENACE, CFE, INEEL, CONUEE, SEMARNAT, CNSNS, COFECE, SE, etc.) emitió el reporte o norma y su impacto en el mercado eléctrico.
-4) CERO INVENCIONES: No inventes cifras, fechas ni acuerdos que no estén en las fuentes.
-
-FUENTES RECOPILADAS:
+FUENTES:
 {contexto}
 
-CONSULTA DEL USUARIO: {pregunta}"""
-                
+CONSULTA: {pregunta}"""
                 reporte = llamar_gemini(prompt)
-                estado.update(label="Reporte actualizado listo", state="complete", expanded=False)
+                estado.update(label="Reporte listo", state="complete", expanded=False)
                 st.markdown(f'<div class="tarjeta-reporte">{reporte}</div>', unsafe_allow_html=True)
-                st.download_button("Descargar reporte (.md)", data=reporte, file_name=f"reporte_electrico_{ahora_mx.strftime('%Y%m%d')}.md", mime="text/markdown")
+                st.download_button("Descargar reporte (.md)", data=reporte, file_name=f"reporte_{st.session_state.vista_actual.lower()}_{ahora_mx.strftime('%Y%m%d')}.md", mime="text/markdown")
         except Exception as e:
             estado.update(label="Error en la búsqueda", state="error")
             st.error(f"Ocurrió un error: {e}")
+
