@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  generar-y-subir:
+  generar-y-enviar:
     runs-on: ubuntu-latest
     steps:
       - name: Descargar repositorio
@@ -19,13 +19,13 @@ jobs:
           python-version: '3.11'
 
       - name: Instalar librerías
-        run: pip install google-genai tavily-python python-docx msal requests
+        run: pip install google-genai tavily-python python-docx
 
-      - name: Ejecutar agente y subir a OneDrive
+      - name: Ejecutar agente y enviar correo
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
-          ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
-          ONEDRIVE_REFRESH_TOKEN: ${{ secrets.ONEDRIVE_REFRESH_TOKEN }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          CORREO_DESTINO: ${{ secrets.CORREO_DESTINO }}
         run: python reporte_semanal.py
-
