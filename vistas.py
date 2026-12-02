@@ -7,11 +7,6 @@ def renderizar_interfaz_vista(vista: str, fecha_str: str):
     opciones_medios = ["Todos los sitios prioritarios"] + list(MEDIOS_MAPA.keys())
 
     if vista == "Inicio":
-        enfoque = st.radio(
-            "Enfoque de la investigación:",
-            ["Todo (Acclaim Energy + Sector Eléctrico)", "Solo Acclaim Energy y Vocera", "Solo Sector Eléctrico (General)"],
-            horizontal=True
-        )
         st.caption("Consultas rápidas sugeridas:")
         c1, c2, c3 = st.columns(3)
         if c1.button("Noticias Acclaim y Vocera 2026", use_container_width=True):
