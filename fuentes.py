@@ -5,13 +5,26 @@ DOMINIOS_EXCLUIDOS = [
     "://acclaimenergy.com", "://acclaimenergy.com.mx"
 ]
 
-SITIOS_PRIORITARIOS = [
-    "energiaadebate.com", "globalenergy.mx", "energymagazine.mx",
-    "e-management.mx", "electrica.mx", "energiahoy.com",
-    "eleconomista.com.mx", "eluniversal.com.mx", "forbes.com.mx",
-    "businessmexico.com.mx", "mexicoxport.com", "asolmex.org",
-    "amdee.org", "elfinanciero.com.mx", "milenio.com", "expansion.mx",
-    "cenace.gob.mx", "gob.mx", "cfe.mx", "cofece.mx"
+MEDIOS_MAPA = {
+    "Energía a Debate": "energiaadebate.com",
+    "Global Energy": "globalenergy.mx",
+    "Industry & Energy Magazine": "energymagazine.mx",
+    "Revista Energy Management": "e-management.mx",
+    "Revista Eléctrica": "electrica.mx",
+    "Energía Hoy": "energiahoy.com",
+    "El Economista": "eleconomista.com.mx",
+    "El Universal": "eluniversal.com.mx",
+    "Forbes México": "forbes.com.mx",
+    "Business Mexico / Mexicoxport": "businessmexico.com.mx",
+    "ASOLMEX": "asolmex.org",
+    "AMDEE": "amdee.org",
+    "El Financiero": "elfinanciero.com.mx",
+    "Milenio": "milenio.com",
+    "Expansión": "expansion.mx"
+}
+
+SITIOS_PRIORITARIOS = list(MEDIOS_MAPA.values()) + [
+    "mexicoxport.com", "cenace.gob.mx", "gob.mx", "cfe.mx", "cofece.mx"
 ]
 
 ORGANISMOS_GOB = (
@@ -19,26 +32,29 @@ ORGANISMOS_GOB = (
     "Secretaria de Economia DGN CFE DOF"
 )
 
-def buscar_con_prioridad(tavily: TavilyClient, queries: list):
+def buscar_con_prioridad(tavily: TavilyClient, queries: list, medio_elegido: str = "Todos los sitios prioritarios"):
     resultados = []
+    dominios_nivel_1 = [MEDIOS_MAPA[medio_elegido]] if medio_elegido in MEDIOS_MAPA else SITIOS_PRIORITARIOS
+
     for q in queries:
         res_p = tavily.search(
             query=q,
             search_depth="advanced",
             max_results=6,
-            include_domains=SITIOS_PRIORITARIOS,
+            include_domains=dominios_nivel_1,
             exclude_domains=DOMINIOS_EXCLUIDOS
         )
         resultados.extend(res_p.get('results', []))
     
-    for q in queries:
-        res_g = tavily.search(
-            query=q,
-            search_depth="advanced",
-            max_results=4,
-            exclude_domains=DOMINIOS_EXCLUIDOS
-        )
-        resultados.extend(res_g.get('results', []))
+    if medio_elegido == "Todos los sitios prioritarios":
+        for q in queries:
+            res_g = tavily.search(
+                query=q,
+                search_depth="advanced",
+                max_results=4,
+                exclude_domains=DOMINIOS_EXCLUIDOS
+            )
+            resultados.extend(res_g.get('results', []))
 
     vistas, limpias = set(), []
     for r in resultados:
@@ -47,8 +63,10 @@ def buscar_con_prioridad(tavily: TavilyClient, queries: list):
             limpias.append(f"TÍTULO: {r['title']}\nURL: {r['url']}\nCONTENIDO: {r['content'][:1200]}")
     return limpias
 
-def rastrear_vista_actual(tavily: TavilyClient, vista: str, enfoque: str, organismo: str, pregunta: str, fecha_vigencia: str, filtro_extra: str):
+def rastrear_vista_actual(tavily: TavilyClient, vista: str, enfoque: str, filtro_especifico: str, pregunta: str, fecha_vigencia: str, filtro_extra: str):
     queries = []
+    medio_elegido = "Todos los sitios prioritarios"
+
     if vista == "Inicio":
         if enfoque in ["Todo (Acclaim Energy + Sector Eléctrico)", "Solo Acclaim Energy y Vocera"]:
             queries.append(f"Acclaim Energy Mexico Latinoamerica {pregunta} {fecha_vigencia} {filtro_extra}")
@@ -56,11 +74,14 @@ def rastrear_vista_actual(tavily: TavilyClient, vista: str, enfoque: str, organi
         if enfoque in ["Todo (Acclaim Energy + Sector Eléctrico)", "Solo Sector Eléctrico (General)"]:
             queries.append(f"sector electrico energia Mexico Latinoamerica {pregunta} {fecha_vigencia} {filtro_extra}")
     elif vista == "Organismos":
-        org_query = ORGANISMOS_GOB if organismo == "Todos los organismos" else organismo
+        org_query = ORGANISMOS_GOB if filtro_especifico == "Todos los organismos" else filtro_especifico
         queries.append(f"({org_query}) reportes comunicados analisis mercado electrico Mexico {pregunta} {fecha_vigencia} {filtro_extra}")
     elif vista == "Regulaciones":
+        medio_elegido = filtro_especifico
         queries.append(f"regulacion normativa acuerdos leyes NOM mercado electrico Mexico CNE CRE SENER CENACE {pregunta} {fecha_vigencia} {filtro_extra}")
     elif vista == "Noticias":
+        medio_elegido = filtro_especifico
         queries.append(f"noticias sector electrico energia Mexico industria inversion {pregunta} {fecha_vigencia} {filtro_extra}")
         
-    return buscar_con_prioridad(tavily, queries)
+    return buscar_con_prioridad(tavily, queries, medio_elegido)
+
