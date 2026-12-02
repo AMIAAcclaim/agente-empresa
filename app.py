@@ -28,7 +28,7 @@ with st.sidebar:
     mostrar_logo_sidebar()
     st.divider()
     st.markdown("**Ficha de Monitoreo**")
-    st.markdown(f'<div style="background-color:#F7F7F8;padding:0.9rem;border-radius:8px;border-left:3px solid #75787B;font-size:0.9rem;"><strong>Empresa:</strong> {EMPRESA}<br><strong>Vocera LATAM:</strong> {VOCERA}<br><strong>Fuentes:</strong> Medios y terceros</div>', unsafe_allow_html=True)
+    st.markdown(f'<div style="background-color:#F7F7F8;padding:0.9rem;border-radius:8px;border-left:3px solid #75787B;font-size:0.9rem;"><strong>Empresa:</strong> {EMPRESA}<br><strong>Vocera LATAM:</strong> {VOCERA}<br><strong>Cobertura:</strong> Empresa y Sector Eléctrico</div>', unsafe_allow_html=True)
     st.divider()
     st.markdown("**Memoria y Aprendizaje**")
     if st.session_state.reglas_aprendidas:
@@ -37,24 +37,30 @@ with st.sidebar:
         if st.button("Limpiar reglas", use_container_width=True):
             st.session_state.reglas_aprendidas = []
             st.rerun()
-    nueva_regla = st.text_area("Agregar instrucción:", placeholder="Ej. Excluir directorios como ZoomInfo.", height=85)
+    nueva_regla = st.text_area("Agregar instrucción:", placeholder="Ej. Priorizar noticias de CENACE y CRE o excluir directorios.", height=85)
     if st.button("Guardar regla", use_container_width=True):
         if nueva_regla.strip():
             st.session_state.reglas_aprendidas.append(nueva_regla.strip())
             st.rerun()
 
-st.markdown(f'<div class="banner-acclaim"><div><h1>Acclaim Energy IA Agent</h1><p>Monitoreo en medios externos sobre {EMPRESA} y {VOCERA}</p><div class="tagline-acclaim">innovation. expertise. results.</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="banner-acclaim"><div><h1>Acclaim Energy IA Agent</h1><p>Inteligencia de medios externos sobre {EMPRESA}, {VOCERA} y el Sector Eléctrico</p><div class="tagline-acclaim">innovation. expertise. results.</div></div></div>', unsafe_allow_html=True)
+
+modo_busqueda = st.radio(
+    "Enfoque de la investigación:",
+    ["Todo (Acclaim Energy + Sector Eléctrico)", "Solo Acclaim Energy y Vocera", "Solo Sector Eléctrico (General)"],
+    horizontal=True
+)
 
 st.caption("Consultas rápidas sugeridas:")
 c1, c2, c3 = st.columns(3)
-if c1.button("Noticias recientes 2026", use_container_width=True):
-    st.session_state.consulta_rapida = "Noticias recientes y menciones en prensa en 2026"
-if c2.button("Entrevistas María José Treviño", use_container_width=True):
-    st.session_state.consulta_rapida = "Entrevistas, columnas y participación en eventos de María José Treviño"
-if c3.button("Análisis mercado energético", use_container_width=True):
-    st.session_state.consulta_rapida = "Análisis y declaraciones sobre el mercado eléctrico y energético en Latinoamérica"
+if c1.button("Noticias Acclaim y Vocera 2026", use_container_width=True):
+    st.session_state.consulta_rapida = "Noticias recientes, entrevistas y menciones en prensa en 2026"
+if c2.button("Actualidad Sector Eléctrico México", use_container_width=True):
+    st.session_state.consulta_rapida = "Noticias recientes del sector eléctrico mexicano, CENACE, CFE y regulación energética"
+if c3.button("Tendencias y Tarifas Eléctricas", use_container_width=True):
+    st.session_state.consulta_rapida = "Tendencias del mercado eléctrico mayorista, tarifas industriales y energías limpias"
 
-pregunta = st.text_input("Consulta personalizada:", value=st.session_state.consulta_rapida, placeholder="Escribe el tema o noticia que deseas investigar...")
+pregunta = st.text_input("Consulta personalizada:", value=st.session_state.consulta_rapida, placeholder="Escribe el tema sobre Acclaim Energy o el sector eléctrico que deseas investigar...")
 
 def llamar_gemini(prompt_texto):
     for modelo in ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]:
@@ -73,13 +79,21 @@ if st.button("Investigar ahora", type="primary"):
         try:
             reglas = st.session_state.reglas_aprendidas
             filtro_extra = " ".join(reglas) if reglas else ""
-            estado.write("1/3 Analizando prensa externa sobre la empresa...")
-            res_emp = tavily.search(query=f"{EMPRESA} Mexico Latinoamerica {pregunta} {filtro_extra}", search_depth="advanced", max_results=6, exclude_domains=DOMINIOS_EXCLUIDOS)
-            estado.write("2/3 Buscando intervenciones de María José Treviño...")
-            res_voc = tavily.search(query=f"{VOCERA} Acclaim Energy {pregunta} {filtro_extra}", search_depth="advanced", max_results=5, exclude_domains=DOMINIOS_EXCLUIDOS)
+            resultados_totales = []
+
+            if modo_busqueda in ["Todo (Acclaim Energy + Sector Eléctrico)", "Solo Acclaim Energy y Vocera"]:
+                estado.write("Buscando menciones de Acclaim Energy y María José Treviño...")
+                res_emp = tavily.search(query=f"{EMPRESA} Mexico Latinoamerica {pregunta} {filtro_extra}", search_depth="advanced", max_results=5, exclude_domains=DOMINIOS_EXCLUIDOS)
+                res_voc = tavily.search(query=f"{VOCERA} Acclaim Energy {pregunta} {filtro_extra}", search_depth="advanced", max_results=4, exclude_domains=DOMINIOS_EXCLUIDOS)
+                resultados_totales.extend(res_emp['results'] + res_voc['results'])
+
+            if modo_busqueda in ["Todo (Acclaim Energy + Sector Eléctrico)", "Solo Sector Eléctrico (General)"]:
+                estado.write("Buscando noticias generales del sector eléctrico...")
+                res_sec = tavily.search(query=f"sector electrico energia Mexico Latinoamerica {pregunta} {filtro_extra}", search_depth="advanced", max_results=6, exclude_domains=DOMINIOS_EXCLUIDOS)
+                resultados_totales.extend(res_sec['results'])
             
             vistas, limpias = set(), []
-            for r in res_emp['results'] + res_voc['results']:
+            for r in resultados_totales:
                 if r['url'] not in vistas and r.get('score', 0) >= 0.25:
                     vistas.add(r['url'])
                     limpias.append(f"TÍTULO: {r['title']}\nURL: {r['url']}\nCONTENIDO: {r['content'][:1200]}")
@@ -90,8 +104,20 @@ if st.button("Investigar ahora", type="primary"):
             else:
                 contexto = ("\n\n" + "=" * 20 + "\n\n").join(limpias)
                 aprendizaje = ("\nREGLAS APRENDIDAS OBLIGATORIAS:\n" + "\n".join(f"- {r}" for r in reglas)) if reglas else ""
-                estado.write("3/3 Estructurando reporte ejecutivo...")
-                prompt = f"Eres analista senior de inteligencia corporativa para {EMPRESA} y {VOCERA}. Redacta un reporte COMPLETO y DETALLADO basado solo en estas fuentes externas.{aprendizaje}\nREGLAS: 1) Incrusta cada enlace Markdown [Nombre del Medio](URL) directamente dentro del párrafo donde lo citas (no hagas lista al final). 2) Usa voz activa, oraciones claras y desarrolla el contexto energético de cada nota. 3) No inventes datos.\nFUENTES:\n{contexto}\nCONSULTA: {pregunta}"
+                estado.write("Estructurando reporte ejecutivo...")
+                prompt = f"""Eres analista senior de inteligencia corporativa y del sector energético para {EMPRESA} y {VOCERA}.
+Redacta un reporte COMPLETO y DETALLADO basado solo en estas fuentes externas.
+Enfoque seleccionado por el usuario: {modo_busqueda}.{aprendizaje}
+REGLAS:
+1) Incrusta cada enlace Markdown [Nombre del Medio](URL) directamente dentro del párrafo donde lo citas (no hagas lista de fuentes al final).
+2) Separa claramente con subtítulos la información sobre Acclaim Energy / María José Treviño y las noticias del Sector Eléctrico General (según el enfoque elegido).
+3) Usa voz activa, oraciones claras y desarrolla el contexto energético o regulatorio de cada nota.
+4) No inventes datos ni fechas que no aparezcan en las fuentes.
+
+FUENTES:
+{contexto}
+
+CONSULTA: {pregunta}"""
                 reporte = llamar_gemini(prompt)
                 estado.update(label="Reporte listo", state="complete", expanded=False)
                 st.markdown(f'<div class="tarjeta-reporte">{reporte}</div>', unsafe_allow_html=True)
