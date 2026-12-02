@@ -126,9 +126,9 @@ def enviar_correo(nombre_archivo):
     msg["From"] = remitente
     msg["To"] = ", ".join(destinatarios)
     msg.set_content(f"Buen día,\n\nSe adjunta el reporte semanal automatizado correspondiente al periodo del {hace_7_dias} al {fecha_hoy}.\n\nSaludos,\nAcclaim Energy IA Agent")
-    with open(nombre_archivo, "rb") as f:
+        with open(nombre_archivo, "rb") as f:
         msg.add_attachment(f.read(), maintype="application", subtype="vnd.openxmlformats-officedocument.wordprocessingml.document", filename=nombre_archivo)
-        host_correo = "smtp." + "gmail.com"
+    host_correo = "smtp." + "gmail.com"
     with smtplib.SMTP(host_correo, 587) as smtp:
         smtp.ehlo()
         smtp.starttls()
