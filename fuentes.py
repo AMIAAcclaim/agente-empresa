@@ -1,5 +1,4 @@
 from tavily import TavilyClient
-from tavily import TavilyClient
 
 DOMINIOS_EXCLUIDOS = [
     "acclaimenergy.com", "acclaimenergy.com.mx",
@@ -22,7 +21,6 @@ ORGANISMOS_GOB = (
 
 def buscar_con_prioridad(tavily: TavilyClient, queries: list):
     resultados = []
-    # Nivel 1: Búsqueda prioritaria en los 25 medios y portales oficiales
     for q in queries:
         res_p = tavily.search(
             query=q,
@@ -33,7 +31,6 @@ def buscar_con_prioridad(tavily: TavilyClient, queries: list):
         )
         resultados.extend(res_p.get('results', []))
     
-    # Nivel 2: Búsqueda complementaria en medios externos confiables generales
     for q in queries:
         res_g = tavily.search(
             query=q,
