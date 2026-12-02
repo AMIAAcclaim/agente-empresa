@@ -6,8 +6,7 @@ from google import genai
 from google.genai import types
 from tavily import TavilyClient
 from estilos import aplicar_identidad_acclaim, mostrar_logo_sidebar
-from fuentes import rastrear_vista_actual
-from vistas import renderizar_interfaz_vista
+from fuentes import MEDIOS_MAPA, rastrear_vista_actual
 
 @st.cache_resource
 def iniciar_clientes():
@@ -16,8 +15,6 @@ def iniciar_clientes():
     return g_client, t_client
 
 client, tavily = iniciar_clientes()
-EMPRESA = "Acclaim Energy"
-
 st.set_page_config(page_title="Acclaim Energy IA Agent", layout="wide", initial_sidebar_state="expanded")
 aplicar_identidad_acclaim()
 
@@ -40,37 +37,70 @@ with st.sidebar:
     mostrar_logo_sidebar()
     st.divider()
     st.markdown("**Buscadores Especializados**")
-    if st.button("Inicio (Buscador Principal)", use_container_width=True, type="primary" if st.session_state.vista_actual == "Inicio" else "secondary"):
-        cambiar_vista("Inicio")
-        st.rerun()
-    if st.button("Organismos Gubernamentales", use_container_width=True, type="primary" if st.session_state.vista_actual == "Organismos" else "secondary"):
-        cambiar_vista("Organismos")
-        st.rerun()
-    if st.button("Regulaciones del Mercado", use_container_width=True, type="primary" if st.session_state.vista_actual == "Regulaciones" else "secondary"):
-        cambiar_vista("Regulaciones")
-        st.rerun()
-    if st.button("Noticias del Sector Eléctrico", use_container_width=True, type="primary" if st.session_state.vista_actual == "Noticias" else "secondary"):
-        cambiar_vista("Noticias")
-        st.rerun()
+    for nombre, clave in [("Inicio (Buscador Principal)", "Inicio"), ("Organismos Gubernamentales", "Organismos"), ("Regulaciones del Mercado", "Regulaciones"), ("Noticias del Sector Eléctrico", "Noticias")]:
+        if st.button(nombre, use_container_width=True, type="primary" if st.session_state.vista_actual == clave else "secondary"):
+            cambiar_vista(clave)
+            st.rerun()
     st.caption(f"Vigencia automática: **{fecha_str}**")
-    
     st.divider()
     st.markdown("**Memoria y Aprendizaje**")
-    if st.session_state.reglas_aprendidas:
-        for i, regla in enumerate(st.session_state.reglas_aprendidas, 1):
-            st.markdown(f"**{i}.** {regla}")
-        if st.button("Limpiar reglas", use_container_width=True):
-            st.session_state.reglas_aprendidas = []
-            st.rerun()
-    nueva_regla = st.text_area("Agregar instrucción:", placeholder="Ej. Priorizar comunicados de CENACE o excluir notas de opinión.", height=80)
-    if st.button("Guardar regla", use_container_width=True):
-        if nueva_regla.strip():
-            st.session_state.reglas_aprendidas.append(nueva_regla.strip())
-            st.rerun()
+    for i, regla in enumerate(st.session_state.reglas_aprendidas, 1):
+        st.markdown(f"**{i}.** {regla}")
+    if st.session_state.reglas_aprendidas and st.button("Limpiar reglas", use_container_width=True):
+        st.session_state.reglas_aprendidas = []
+        st.rerun()
+    nueva_regla = st.text_area("Agregar instrucción:", placeholder="Ej. Priorizar comunicados de CENACE.", height=80)
+    if st.button("Guardar regla", use_container_width=True) and nueva_regla.strip():
+        st.session_state.reglas_aprendidas.append(nueva_regla.strip())
+        st.rerun()
 
-st.markdown(f'<div class="banner-acclaim"><div><h1>Acclaim Energy IA Agent</h1><p>Inteligencia de medios externos sobre {EMPRESA} y el Sector Eléctrico</p><div class="tagline-acclaim">innovation. expertise. results.</div></div></div>', unsafe_allow_html=True)
+st.markdown('<div class="banner-acclaim"><div><h1>Acclaim Energy IA Agent</h1><p>Inteligencia de medios externos sobre Acclaim Energy y el Sector Eléctrico</p><div class="tagline-acclaim">innovation. expertise. results.</div></div></div>', unsafe_allow_html=True)
 
-enfoque, organismo, pregunta = renderizar_interfaz_vista(st.session_state.vista_actual, fecha_str)
+vista = st.session_state.vista_actual
+filtro_especifico = "Todos los sitios prioritarios"
+opciones_medios = ["Todos los sitios prioritarios"] + list(MEDIOS_MAPA.keys())
+
+if vista == "Inicio":
+    st.caption("Consultas rápidas sugeridas:")
+    c1, c2, c3 = st.columns(3)
+    if c1.button("Noticias Acclaim y Vocera 2026", use_container_width=True):
+        st.session_state.consulta_rapida = "Noticias recientes, entrevistas y menciones en prensa en 2026"
+    if c2.button("Actualidad Sector Eléctrico México", use_container_width=True):
+        st.session_state.consulta_rapida = "Noticias recientes del sector eléctrico mexicano, CENACE, CFE y regulación energética"
+    if c3.button("Tendencias y Tarifas Eléctricas", use_container_width=True):
+        st.session_state.consulta_rapida = "Tendencias del mercado eléctrico mayorista, tarifas industriales y energías limpias"
+elif vista == "Organismos":
+    st.subheader("Módulo de Organismos Gubernamentales y Reportes Oficiales")
+    filtro_especifico = st.selectbox("Filtrar por dependencia:", ["Todos los organismos", "SENER", "CNE / CRE", "CENACE", "CFE", "CONUEE", "INEEL", "SEMARNAT", "COFECE", "Secretaría de Economía", "CNSNS"])
+    c1, c2, c3 = st.columns(3)
+    if c1.button("Reportes y Comunicados", use_container_width=True):
+        st.session_state.consulta_rapida = "Últimos reportes técnicos y comunicados oficiales publicados"
+    if c2.button("Balances del SEN", use_container_width=True):
+        st.session_state.consulta_rapida = "Reportes operativos del Sistema Eléctrico Nacional y demanda"
+    if c3.button("Permisos y Resoluciones", use_container_width=True):
+        st.session_state.consulta_rapida = "Nuevos permisos de generación y acuerdos publicados"
+elif vista == "Regulaciones":
+    st.subheader("Módulo de Regulaciones del Mercado Eléctrico")
+    filtro_especifico = st.selectbox("Priorizar medio o fuente:", opciones_medios)
+    c1, c2, c3 = st.columns(3)
+    if c1.button("Código de Red", use_container_width=True):
+        st.session_state.consulta_rapida = "Actualizaciones y criterios del Código de Red para centros de carga"
+    if c2.button("Normas Oficiales (NOM)", use_container_width=True):
+        st.session_state.consulta_rapida = "Nuevas Normas Oficiales Mexicanas (NOM) del sector eléctrico"
+    if c3.button("Reglas del MEM", use_container_width=True):
+        st.session_state.consulta_rapida = "Cambios regulatorios en el Mercado Eléctrico Mayorista y generación distribuida"
+else:
+    st.subheader("Módulo de Noticias Generales del Sector Eléctrico")
+    filtro_especifico = st.selectbox("Priorizar medio periodístico:", opciones_medios)
+    c1, c2, c3 = st.columns(3)
+    if c1.button("Inversión y Nearshoring", use_container_width=True):
+        st.session_state.consulta_rapida = "Inversiones en infraestructura eléctrica y demanda por nearshoring"
+    if c2.button("Energías Limpias y BESS", use_container_width=True):
+        st.session_state.consulta_rapida = "Proyectos solares, eólicos y almacenamiento en baterías en México"
+    if c3.button("Transmisión y Distribución", use_container_width=True):
+        st.session_state.consulta_rapida = "Noticias sobre redes de transmisión y subestaciones eléctricas"
+
+pregunta = st.text_input("Consulta personalizada:", value=st.session_state.consulta_rapida, placeholder="Escribe tu consulta aquí...")
 
 def llamar_gemini(prompt_texto):
     for modelo in ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]:
@@ -85,38 +115,24 @@ if st.button("Investigar ahora", type="primary"):
     if not pregunta.strip():
         st.warning("Por favor escribe una consulta o selecciona una opción rápida.")
     else:
-        estado = st.status(f"Rastreando fuentes prioritarias y oficiales ({fecha_str})...", expanded=True)
+        estado = st.status(f"Rastreando fuentes prioritarias ({fecha_str})...", expanded=True)
         try:
             reglas = st.session_state.reglas_aprendidas
             filtro_extra = " ".join(reglas) if reglas else ""
-            estado.write("1/2 Consultando medios especializados y portales institucionales...")
-            limpias = rastrear_vista_actual(tavily, st.session_state.vista_actual, enfoque, organismo, pregunta, anio_mes, filtro_extra)
-            
+            limpias = rastrear_vista_actual(tavily, vista, "Todo (Acclaim Energy + Sector Eléctrico)", filtro_especifico, pregunta, anio_mes, filtro_extra)
             if not limpias:
                 estado.update(label="Sin hallazgos recientes", state="complete", expanded=False)
-                st.info("No se encontraron publicaciones recientes para esta consulta. Intenta con términos más amplios.")
+                st.info("No se encontraron publicaciones recientes para esta consulta.")
             else:
                 contexto = ("\n\n" + "=" * 20 + "\n\n").join(limpias)
-                aprendizaje = ("\nREGLAS APRENDIDAS OBLIGATORIAS:\n" + "\n".join(f"- {r}" for r in reglas)) if reglas else ""
-                estado.write("2/2 Redactando reporte ejecutivo actualizado...")
-                prompt = f"""Eres analista senior de inteligencia corporativa y regulatoria del sector energético en México.
-Fecha de consulta: {fecha_str}. Módulo activo: {st.session_state.vista_actual} ({enfoque} / {organismo}).
-Redacta un reporte COMPLETO, DETALLADO y VIGENTE basado únicamente en estas fuentes.{aprendizaje}
-REGLAS:
-1) Prioriza los hechos y reportes más recientes cercanos a {fecha_str} e indica la fecha de publicación si aparece.
-2) Incrusta cada enlace Markdown [Nombre del Medio u Organismo](URL) directamente dentro del párrafo donde lo citas (no hagas lista de fuentes al final).
-3) Detalla qué dependencia emitió cada reporte/regulación y su impacto en el mercado eléctrico.
-4) No inventes datos ni cifras.
-
-FUENTES:
-{contexto}
-
-CONSULTA: {pregunta}"""
+                aprendizaje = ("\nREGLAS APRENDIDAS:\n" + "\n".join(f"- {r}" for r in reglas)) if reglas else ""
+                prompt = f"Eres analista senior de inteligencia energética en México. Fecha: {fecha_str}. Módulo: {vista} ({filtro_especifico}). Redacta un reporte COMPLETO y DETALLADO basado solo en estas fuentes.{aprendizaje}\nREGLAS: 1) Incrusta enlaces Markdown [Medio u Organismo](URL) dentro de cada párrafo (sin lista final). 2) Prioriza hechos cercanos a {fecha_str}. 3) No inventes datos.\nFUENTES:\n{contexto}\nCONSULTA: {pregunta}"
                 reporte = llamar_gemini(prompt)
                 estado.update(label="Reporte listo", state="complete", expanded=False)
                 st.markdown(f'<div class="tarjeta-reporte">{reporte}</div>', unsafe_allow_html=True)
-                st.download_button("Descargar reporte (.md)", data=reporte, file_name=f"reporte_{st.session_state.vista_actual.lower()}_{ahora_mx.strftime('%Y%m%d')}.md", mime="text/markdown")
+                st.download_button("Descargar reporte (.md)", data=reporte, file_name=f"reporte_{vista.lower()}_{ahora_mx.strftime('%Y%m%d')}.md", mime="text/markdown")
         except Exception as e:
-            estado.update(label="Error en la búsqueda", state="error")
+            estado.update(label="Error", state="error")
             st.error(f"Ocurrió un error: {e}")
+
 
