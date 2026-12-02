@@ -33,10 +33,10 @@ SITIOS_PRIORITARIOS = [
     "cenace.gob.mx", "gob.mx", "cfe.mx", "cofece.mx"
 ]
 
-ahora_mx = datetime.now(ZoneInfo("America/Mexico_City"))
-fecha_hoy = ahora_mx.strftime("%d/%m/%Y")
-hace_7_dias = (ahora_mx - timedelta(days=7)).strftime("%d/%m/%Y")
-anio_mes = ahora_mx.strftime("%Y %B")
+ahora_mty = datetime.now(ZoneInfo("America/Monterrey"))
+fecha_hoy = ahora_mty.strftime("%d/%m/%Y")
+hace_7_dias = (ahora_mty - timedelta(days=7)).strftime("%d/%m/%Y")
+anio_mes = ahora_mty.strftime("%Y %B")
 
 def agregar_hipervinculo_word(parrafo, url, texto_visible):
     part = parrafo.part
@@ -85,7 +85,7 @@ def recolectar_fuentes():
 def generar_texto_reporte(fuentes):
     contexto = ("\n\n" + "=" * 20 + "\n\n").join(fuentes)
     prompt = f"""Eres analista senior de inteligencia corporativa y energética en México.
-Fecha de emisión: {fecha_hoy} (Periodo: {hace_7_dias} al {fecha_hoy}).
+Fecha de emisión: {fecha_hoy} - 07:00 AM (Periodo: {hace_7_dias} al {fecha_hoy}).
 Redacta un reporte ejecutivo semanal basado ÚNICAMENTE en estas fuentes verídicas y recientes.
 
 FORMATO OBLIGATORIO:
@@ -113,7 +113,7 @@ def guardar_word(texto_reporte):
     doc = Document()
     titulo = doc.add_heading(f"Reporte Semanal de Inteligencia Energética - {EMPRESA}", 0)
     titulo.runs[0].font.color.rgb = RGBColor(191, 13, 62)
-    sub = doc.add_paragraph(f"Fecha de generación: {fecha_hoy} | Vigencia: {hace_7_dias} al {fecha_hoy}")
+    sub = doc.add_paragraph(f"Entrega semanal (Lunes 07:00 AM MTY): {fecha_hoy} | Vigencia: {hace_7_dias} al {fecha_hoy}")
     sub.runs[0].font.color.rgb = RGBColor(117, 120, 123)
     doc.add_paragraph("_" * 65)
 
@@ -149,7 +149,7 @@ def guardar_word(texto_reporte):
             p = doc.add_paragraph(linea_limpia.replace("RESUMEN:", "").strip())
             p.runs[0].font.size = Pt(10.5)
 
-    nombre_archivo = f"Reporte_Acclaim_Energy_{ahora_mx.strftime('%Y-%m-%d')}.docx"
+    nombre_archivo = f"Reporte_Acclaim_Energy_{ahora_mty.strftime('%Y-%m-%d')}.docx"
     doc.save(nombre_archivo)
     return nombre_archivo
 
