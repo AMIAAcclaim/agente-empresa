@@ -43,7 +43,7 @@ with st.sidebar:
             st.session_state.reglas_aprendidas.append(nueva_regla.strip())
             st.rerun()
 
-st.markdown(f'<div class="banner-acclaim"><div><h1>Acclaim Energy IA Agent</h1><p>Inteligencia de medios externos sobre {EMPRESA}, {VOCERA} y el Sector Eléctrico</p><div class="tagline-acclaim">innovation. expertise. results.</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="banner-acclaim"><div><h1>Acclaim Energy IA Agent</h1><p>Inteligencia de medios externos sobre {EMPRESA} y el Sector Eléctrico</p><div class="tagline-acclaim">innovation. expertise. results.</div></div></div>', unsafe_allow_html=True)
 
 modo_busqueda = st.radio(
     "Enfoque de la investigación:",
