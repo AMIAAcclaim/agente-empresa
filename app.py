@@ -24,6 +24,8 @@ if "reglas_aprendidas" not in st.session_state:
     st.session_state.reglas_aprendidas = []
 if "consulta_rapida" not in st.session_state:
     st.session_state.consulta_rapida = ""
+if "buscando" not in st.session_state:
+    st.session_state.buscando = False
 
 ahora_mx = datetime.now(ZoneInfo("America/Mexico_City"))
 fecha_str = ahora_mx.strftime("%d/%m/%Y")
@@ -32,6 +34,10 @@ anio_mes = ahora_mx.strftime("%Y %B")
 def cambiar_vista(nueva_vista):
     st.session_state.vista_actual = nueva_vista
     st.session_state.consulta_rapida = ""
+    st.session_state.buscando = False
+
+def cancelar_busqueda():
+    st.session_state.buscando = False
 
 with st.sidebar:
     mostrar_logo_sidebar()
@@ -119,39 +125,62 @@ if st.button("Investigar ahora", type="primary"):
     if not pregunta.strip():
         st.warning("Por favor escribe una consulta o selecciona una opción rápida.")
     else:
-        with st.status(f"Iniciando investigación ({fecha_str})...", expanded=True) as estado:
-            try:
-                estado.write("🔍 **Paso 1/3:** Rastreando fuentes prioritarias y comunicados oficiales...")
-                reglas = st.session_state.reglas_aprendidas
-                filtro_extra = " ".join(reglas) if reglas else ""
-                limpias = rastrear_vista_actual(
-                    tavily, vista, "Todo (Acclaim Energy + Sector Eléctrico)",
-                    filtro_especifico, pregunta, anio_mes, filtro_extra
+        st.session_state.buscando = True
+
+zona_progreso = st.empty()
+
+if st.session_state.buscando:
+    with zona_progreso.container(border=True):
+        col_estado, col_boton = st.columns([4, 1])
+        with col_estado:
+            st.markdown(f"**Investigación en curso ({fecha_str})**")
+            texto_paso = st.empty()
+        with col_boton:
+            st.button("Detener", on_click=cancelar_busqueda, type="secondary", use_container_width=True)
+
+        try:
+            texto_paso.info("**Paso 1/3:** Rastreando fuentes prioritarias y comunicados oficiales...")
+            reglas = st.session_state.reglas_aprendidas
+            filtro_extra = " ".join(reglas) if reglas else ""
+            limpias = rastrear_vista_actual(
+                tavily, vista, "Todo (Acclaim Energy + Sector Eléctrico)",
+                filtro_especifico, pregunta, anio_mes, filtro_extra
+            )
+
+            if not st.session_state.buscando:
+                zona_progreso.empty()
+                st.stop()
+
+            if not limpias:
+                st.session_state.buscando = False
+                zona_progreso.empty()
+                st.info("No se encontraron publicaciones recientes para esta consulta.")
+            else:
+                texto_paso.info(f"**Paso 2/3:** Se encontraron {len(limpias)} fuentes relevantes. Analizando contenido con A.M.I.A...")
+                contexto = ("\n\n" + "=" * 20 + "\n\n").join(limpias)
+                aprendizaje = ("\nREGLAS APRENDIDAS:\n" + "\n".join(f"- {r}" for r in reglas)) if reglas else ""
+                prompt = (
+                    f"Eres analista senior de inteligencia energética en México. Fecha: {fecha_str}. "
+                    f"Módulo: {vista} ({filtro_especifico}). Redacta un reporte COMPLETO y DETALLADO basado solo en estas fuentes.{aprendizaje}\n"
+                    f"REGLAS: 1) Incrusta enlaces Markdown [Medio u Organismo](URL) dentro de cada párrafo (sin lista final). "
+                    f"2) Prioriza hechos cercanos a {fecha_str}. 3) No inventes datos.\n"
+                    f"FUENTES:\n{contexto}\nCONSULTA: {pregunta}"
                 )
-                if not limpias:
-                    estado.update(label="Sin hallazgos recientes", state="complete", expanded=False)
-                    st.info("No se encontraron publicaciones recientes para esta consulta.")
-                else:
-                    estado.write(f"📄 **Paso 2/3:** Se encontraron {len(limpias)} fuentes relevantes. Analizando contenido con A.M.I.A...")
-                    contexto = ("\n\n" + "=" * 20 + "\n\n").join(limpias)
-                    aprendizaje = ("\nREGLAS APRENDIDAS:\n" + "\n".join(f"- {r}" for r in reglas)) if reglas else ""
-                    prompt = (
-                        f"Eres analista senior de inteligencia energética en México. Fecha: {fecha_str}. "
-                        f"Módulo: {vista} ({filtro_especifico}). Redacta un reporte COMPLETO y DETALLADO basado solo en estas fuentes.{aprendizaje}\n"
-                        f"REGLAS: 1) Incrusta enlaces Markdown [Medio u Organismo](URL) dentro de cada párrafo (sin lista final). "
-                        f"2) Prioriza hechos cercanos a {fecha_str}. 3) No inventes datos.\n"
-                        f"FUENTES:\n{contexto}\nCONSULTA: {pregunta}"
-                    )
-                    estado.write("✍️ **Paso 3/3:** Redactando reporte ejecutivo...")
-                    reporte = llamar_gemini(prompt)
-                    estado.update(label="✅ Reporte listo", state="complete", expanded=False)
-                    st.markdown(f'<div class="tarjeta-reporte">{reporte}</div>', unsafe_allow_html=True)
-                    st.download_button(
-                        "Descargar reporte (.md)",
-                        data=reporte,
-                        file_name=f"reporte_{vista.lower()}_{ahora_mx.strftime('%Y%m%d')}.md",
-                        mime="text/markdown"
-                    )
-            except Exception as e:
-                estado.update(label="❌ Error en la consulta", state="error", expanded=True)
-                st.error(f"Ocurrió un error: {e}")
+
+                texto_paso.info("**Paso 3/3:** Redactando reporte ejecutivo...")
+                reporte = llamar_gemini(prompt)
+
+                st.session_state.buscando = False
+                zona_progreso.empty()
+
+                st.markdown(f'<div class="tarjeta-reporte">{reporte}</div>', unsafe_allow_html=True)
+                st.download_button(
+                    "Descargar reporte (.md)",
+                    data=reporte,
+                    file_name=f"reporte_{vista.lower()}_{ahora_mx.strftime('%Y%m%d')}.md",
+                    mime="text/markdown"
+                )
+        except Exception as e:
+            st.session_state.buscando = False
+            zona_progreso.empty()
+            st.error(f"Ocurrió un error: {e}")
