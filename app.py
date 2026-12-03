@@ -4,6 +4,7 @@ import time
 from io import BytesIO
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from PIL import Image
 import streamlit as st
 from google import genai
 from google.genai import types
@@ -16,16 +17,8 @@ from docx.oxml.ns import nsdecls, qn
 from estilos import aplicar_identidad_acclaim, mostrar_logo_sidebar
 from fuentes import MEDIOS_MAPA, rastrear_vista_actual
 
-@st.cache_resource
-def iniciar_clientes():
-    g_client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options={'timeout': 25000})
-    t_client = TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
-    return g_client, t_client
+icono_pestana = Image.open("icono_acclaim.png") if os.path.exists("icono_acclaim.png") else None
 
-client, tavily = iniciar_clientes()
-
-rutas_icono = ["icono_acclaim.png", "logo_acclaim.png", "logo.png", "assets/icono_acclaim.png", "assets/logo.png"]
-icono_pestana = next((r for r in rutas_icono if os.path.exists(r)), None)
 st.set_page_config(
     page_title="Acclaim Energy IA Agent",
     page_icon=icono_pestana,
@@ -33,6 +26,14 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 aplicar_identidad_acclaim()
+
+@st.cache_resource
+def iniciar_clientes():
+    g_client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options={'timeout': 25000})
+    t_client = TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
+    return g_client, t_client
+
+client, tavily = iniciar_clientes()
 
 st.markdown("""
 <style>
