@@ -190,16 +190,20 @@ else:
 pregunta = st.text_input("Consulta personalizada:", value=st.session_state.consulta_rapida, placeholder="Escribe tu consulta aquí...")
 
 def llamar_gemini(prompt_texto):
-    for modelo in ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]:
-        try:
-            resp = client.models.generate_content(
-                model=modelo,
-                contents=prompt_texto,
-                config=types.GenerateContentConfig(temperature=0.2)
-            )
-            return resp.text
-        except Exception as err:
-            ultimo = err
+    modelos = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+    ultimo = None
+    for intento in range(2):
+        for modelo in modelos:
+            try:
+                resp = client.models.generate_content(
+                    model=modelo,
+                    contents=prompt_texto,
+                    config=types.GenerateContentConfig(temperature=0.2)
+                )
+                return resp.text
+            except Exception as err:
+                ultimo = err
+                time.sleep(1.5)
     raise ultimo
 
 col_btn1, col_btn2 = st.columns([1, 4])
