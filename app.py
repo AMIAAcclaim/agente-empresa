@@ -1,4 +1,5 @@
 import os
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import streamlit as st
@@ -17,6 +18,63 @@ def iniciar_clientes():
 client, tavily = iniciar_clientes()
 st.set_page_config(page_title="Acclaim Energy IA Agent", layout="wide", initial_sidebar_state="expanded")
 aplicar_identidad_acclaim()
+
+st.markdown("""
+<style>
+@keyframes girar_acclaim {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+.caja-progreso-amia {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #a6093d;
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+}
+.fila-paso-amia {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 0;
+    font-size: 14px;
+    color: #1e293b;
+}
+.circulo-girando {
+    width: 18px;
+    height: 18px;
+    border: 2.5px solid #e2e8f0;
+    border-top: 2.5px solid #a6093d;
+    border-radius: 50%;
+    animation: girar_acclaim 0.85s linear infinite;
+    flex-shrink: 0;
+}
+.circulo-completado {
+    width: 18px;
+    height: 18px;
+    background-color: #cbd5e1;
+    color: #334155;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: bold;
+    flex-shrink: 0;
+}
+.circulo-pendiente {
+    width: 18px;
+    height: 18px;
+    border: 2px solid #e2e8f0;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+.texto-pendiente {
+    color: #94a3b8;
+}
+</style>
+""", unsafe_allow_html=True)
 
 if "vista_actual" not in st.session_state:
     st.session_state.vista_actual = "Inicio"
@@ -45,6 +103,22 @@ def iniciar_busqueda():
 
 def detener_busqueda():
     st.session_state.buscando = False
+
+def dibujar_progreso(contenedor, paso_activo, detalle_paso2=""):
+    pasos = [
+        ("Paso 1/3: Rastreando fuentes prioritarias y comunicados oficiales...", "Rastreo de fuentes completado"),
+        (f"Paso 2/3: {detalle_paso2 or 'Analizando y filtrando relevancia de noticias...'}", f"Análisis completado ({detalle_paso2})" if detalle_paso2 else "Análisis de contenido completado"),
+        ("Paso 3/3: Redactando reporte ejecutivo con A.M.I.A...", "Reporte ejecutivo finalizado")
+    ]
+    filas_html = ""
+    for idx, (texto_curso, texto_listo) in enumerate(pasos, 1):
+        if idx < paso_activo:
+            filas_html += f'<div class="fila-paso-amia"><div class="circulo-completado">&#10003;</div><span>{texto_listo}</span></div>'
+        elif idx == paso_activo:
+            filas_html += f'<div class="fila-paso-amia"><div class="circulo-girando"></div><strong>{texto_curso}</strong></div>'
+        else:
+            filas_html += f'<div class="fila-paso-amia"><div class="circulo-pendiente"></div><span class="texto-pendiente">{texto_curso}</span></div>'
+    contenedor.markdown(f'<div class="caja-progreso-amia">{filas_html}</div>', unsafe_allow_html=True)
 
 with st.sidebar:
     mostrar_logo_sidebar()
@@ -135,51 +209,55 @@ with col_btn2:
     if st.session_state.buscando:
         st.button("Detener búsqueda", type="secondary", on_click=detener_busqueda)
 
+panel_estado = st.empty()
+
 if st.session_state.buscando:
     if not pregunta.strip():
         st.session_state.buscando = False
         st.warning("Por favor escribe una consulta o selecciona una opción rápida.")
     else:
-        with st.status(f"Investigación en curso ({fecha_str})...", expanded=True) as estado:
-            try:
-                estado.write("**Paso 1/3:** Rastreando fuentes prioritarias y comunicados oficiales...")
-                reglas = st.session_state.reglas_aprendidas
-                filtro_extra = " ".join(reglas) if reglas else ""
-                limpias = rastrear_vista_actual(
-                    tavily, vista, "Todo (Acclaim Energy + Sector Eléctrico)",
-                    filtro_especifico, pregunta, anio_mes, filtro_extra
-                )
+        try:
+            dibujar_progreso(panel_estado, 1)
+            reglas = st.session_state.reglas_aprendidas
+            filtro_extra = " ".join(reglas) if reglas else ""
+            limpias = rastrear_vista_actual(
+                tavily, vista, "Todo (Acclaim Energy + Sector Eléctrico)",
+                filtro_especifico, pregunta, anio_mes, filtro_extra
+            )
 
-                if not st.session_state.buscando:
-                    estado.update(label="Búsqueda detenida por el usuario", state="error", expanded=False)
-                    st.stop()
+            if not st.session_state.buscando:
+                panel_estado.empty()
+                st.stop()
 
-                if not limpias:
-                    st.session_state.buscando = False
-                    estado.update(label="Sin hallazgos recientes", state="complete", expanded=False)
-                    st.info("No se encontraron publicaciones recientes para esta consulta.")
-                else:
-                    estado.write(f"**Paso 2/3:** Se encontraron {len(limpias)} fuentes relevantes. Analizando contenido con A.M.I.A...")
-                    contexto = ("\n\n" + "=" * 20 + "\n\n").join(limpias)
-                    aprendizaje = ("\nREGLAS APRENDIDAS:\n" + "\n".join(f"- {r}" for r in reglas)) if reglas else ""
-                    prompt = (
-                        f"Eres analista senior de inteligencia energética en México. Fecha: {fecha_str}. "
-                        f"Módulo: {vista} ({filtro_especifico}). Redacta un reporte COMPLETO y DETALLADO basado solo en estas fuentes.{aprendizaje}\n"
-                        f"REGLAS: 1) Incrusta enlaces Markdown [Medio u Organismo](URL) dentro de cada párrafo (sin lista final). "
-                        f"2) Prioriza hechos cercanos a {fecha_str}. 3) No inventes datos.\n"
-                        f"FUENTES:\n{contexto}\nCONSULTA: {pregunta}"
-                    )
-
-                    estado.write("**Paso 3/3:** Redactando reporte ejecutivo...")
-                    reporte = llamar_gemini(prompt)
-                    st.session_state.reporte_actual = reporte
-                    st.session_state.buscando = False
-                    estado.update(label="Reporte listo", state="complete", expanded=False)
-                    st.rerun()
-            except Exception as e:
+            if not limpias:
                 st.session_state.buscando = False
-                estado.update(label="Error en la consulta", state="error", expanded=True)
-                st.error(f"Ocurrió un error: {e}")
+                panel_estado.empty()
+                st.info("No se encontraron publicaciones recientes para esta consulta.")
+            else:
+                resumen_fuentes = f"{len(limpias)} fuentes relevantes encontradas"
+                dibujar_progreso(panel_estado, 2, resumen_fuentes)
+                contexto = ("\n\n" + "=" * 20 + "\n\n").join(limpias)
+                aprendizaje = ("\nREGLAS APRENDIDAS:\n" + "\n".join(f"- {r}" for r in reglas)) if reglas else ""
+                prompt = (
+                    f"Eres analista senior de inteligencia energética en México. Fecha: {fecha_str}. "
+                    f"Módulo: {vista} ({filtro_especifico}). Redacta un reporte COMPLETO y DETALLADO basado solo en estas fuentes.{aprendizaje}\n"
+                    f"REGLAS: 1) Incrusta enlaces Markdown [Medio u Organismo](URL) dentro de cada párrafo sin espacios en la URL (sin lista final). "
+                    f"2) Prioriza hechos cercanos a {fecha_str}. 3) No inventes datos.\n"
+                    f"FUENTES:\n{contexto}\nCONSULTA: {pregunta}"
+                )
+                time.sleep(0.4)
+
+                dibujar_progreso(panel_estado, 3, resumen_fuentes)
+                reporte = llamar_gemini(prompt)
+
+                st.session_state.reporte_actual = reporte
+                st.session_state.buscando = False
+                panel_estado.empty()
+                st.rerun()
+        except Exception as e:
+            st.session_state.buscando = False
+            panel_estado.empty()
+            st.error(f"Ocurrió un error: {e}")
 
 if st.session_state.reporte_actual:
     tarjeta_html = '<div class="tarjeta-reporte">' + st.session_state.reporte_actual + '</div>'
@@ -190,4 +268,3 @@ if st.session_state.reporte_actual:
         file_name=f"reporte_{vista.lower()}_{ahora_mx.strftime('%Y%m%d')}.md",
         mime="text/markdown"
     )
-
