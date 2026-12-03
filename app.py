@@ -126,9 +126,9 @@ def iniciar_busqueda():
 
 def detener_busqueda():
     st.session_state.buscando = False
-def agregar_borde_inferior(parrafo, color_hex="A6093D", grosor="12"):
+def agregar_borde_inferior(parrafo, color_hex="A6093D", grosor="14"):
     pPr = parrafo._p.get_or_add_pPr()
-    pBdr = parse_xml(f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="{grosor}" w:space="4" w:color="{color_hex}"/></w:pBdr>')
+    pBdr = parse_xml(f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="{grosor}" w:space="6" w:color="{color_hex}"/></w:pBdr>')
     pPr.append(pBdr)
 
 def agregar_borde_superior(parrafo, color_hex="CBD5E1", grosor="6"):
@@ -155,43 +155,103 @@ def agregar_campo_word(parrafo, nombre_campo):
     run._r.append(fldChar2)
     run._r.append(fldChar3)
 
+def agregar_hipervinculo_word(parrafo, url, texto, color_rgb=RGBColor(166, 9, 61)):
+    part = parrafo.part
+    r_id = part.relate_to(url, "http://openxmlformats.org", is_external=True)
+    hyperlink = OxmlElement('w:hyperlink')
+    hyperlink.set(qn('r:id'), r_id)
+    new_run = OxmlElement('w:r')
+    rPr = OxmlElement('w:rPr')
+    rFonts = OxmlElement('w:rFonts')
+    rFonts.set(qn('w:ascii'), 'Calibri')
+    rFonts.set(qn('w:hAnsi'), 'Calibri')
+    rPr.append(rFonts)
+    c = OxmlElement('w:color')
+    c.set(qn('w:val'), f"{color_rgb[0]:02X}{color_rgb[1]:02X}{color_rgb[2]:02X}")
+    rPr.append(c)
+    u = OxmlElement('w:u')
+    u.set(qn('w:val'), 'single')
+    rPr.append(u)
+    b = OxmlElement('w:b')
+    rPr.append(b)
+    sz = OxmlElement('w:sz')
+    sz.set(qn('w:val'), '21')
+    rPr.append(sz)
+    new_run.append(rPr)
+    t = OxmlElement('w:t')
+    t.text = texto
+    new_run.append(t)
+    hyperlink.append(new_run)
+    parrafo._p.append(hyperlink)
+
+def escribir_linea_con_links(parrafo, texto):
+    patron = re.compile(r'\[([^\]]+)\]\((https?://[^\s\)]+)\)')
+    pos = 0
+    for match in patron.finditer(texto):
+        if match.start() > pos:
+            r = parrafo.add_run(texto[pos:match.start()])
+            r.font.name = "Calibri"
+            r.font.size = Pt(10.5)
+            r.font.color.rgb = RGBColor(30, 41, 59)
+        agregar_hipervinculo_word(parrafo, match.group(2), match.group(1))
+        pos = match.end()
+    if pos < len(texto):
+        r = parrafo.add_run(texto[pos:])
+        r.font.name = "Calibri"
+        r.font.size = Pt(10.5)
+        r.font.color.rgb = RGBColor(30, 41, 59)
+
 def generar_word_corporativo(texto_md, modulo, filtro, fecha_emision):
     doc = Document()
     seccion = doc.sections[0]
-    seccion.top_margin = Inches(0.9)
+    seccion.top_margin = Inches(0.85)
     seccion.bottom_margin = Inches(0.85)
-    seccion.left_margin = Inches(0.9)
-    seccion.right_margin = Inches(0.9)
+    seccion.left_margin = Inches(0.95)
+    seccion.right_margin = Inches(0.95)
 
-    header = seccion.header
-    p_head = header.paragraphs[0]
-    p_head.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p_logo = doc.add_paragraph()
+    p_logo.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_logo.paragraph_format.space_before = Pt(0)
+    p_logo.paragraph_format.space_after = Pt(10)
     rutas_logo = ["logo_acclaim.png", "logo.png", "assets/logo.png", "assets/logo_acclaim.png"]
     logo_encontrado = next((r for r in rutas_logo if os.path.exists(r)), None)
     if logo_encontrado:
-        run_img = p_head.add_run()
-        run_img.add_picture(logo_encontrado, width=Inches(1.65))
-        run_sub = p_head.add_run("   |   Inteligencia Energética & Análisis de Mercado")
-        run_sub.font.name = "Calibri"
-        run_sub.font.size = Pt(9.5)
-        run_sub.font.color.rgb = RGBColor(100, 116, 139)
+        run_img = p_logo.add_run()
+        run_img.add_picture(logo_encontrado, width=Inches(1.85))
     else:
-        run_marca = p_head.add_run("ACCLAIM ENERGY")
-        run_marca.bold = True
-        run_marca.font.name = "Calibri"
-        run_marca.font.size = Pt(14)
-        run_marca.font.color.rgb = RGBColor(166, 9, 61)
-        run_tag = p_head.add_run("   |   innovation. expertise. results.")
-        run_tag.font.name = "Calibri"
-        run_tag.font.size = Pt(9.5)
-        run_tag.font.color.rgb = RGBColor(100, 116, 139)
-    agregar_borde_inferior(p_head, "A6093D", "12")
+        r_m = p_logo.add_run("acclaim energy\n")
+        r_m.bold = True
+        r_m.font.name = "Calibri"
+        r_m.font.size = Pt(15)
+        r_m.font.color.rgb = RGBColor(166, 9, 61)
+        r_s = p_logo.add_run("STRATEGIC ENERGY MANAGEMENT")
+        r_s.font.name = "Calibri"
+        r_s.font.size = Pt(7.5)
+        r_s.font.color.rgb = RGBColor(100, 116, 139)
+
+    p_titulo = doc.add_paragraph()
+    p_titulo.paragraph_format.space_before = Pt(4)
+    p_titulo.paragraph_format.space_after = Pt(4)
+    r_tit = p_titulo.add_run("REPORTE DE INTELIGENCIA ENERGÉTICA")
+    r_tit.bold = True
+    r_tit.font.name = "Calibri"
+    r_tit.font.size = Pt(18)
+    r_tit.font.color.rgb = RGBColor(166, 9, 61)
+
+    p_meta = doc.add_paragraph()
+    p_meta.paragraph_format.space_after = Pt(18)
+    r_meta = p_meta.add_run(f"Módulo: {modulo} ({filtro})  •  Fecha: {fecha_emision}")
+    r_meta.bold = True
+    r_meta.font.name = "Calibri"
+    r_meta.font.size = Pt(10.5)
+    r_meta.font.color.rgb = RGBColor(71, 85, 105)
+    agregar_borde_inferior(p_meta, "A6093D", "14")
 
     footer = seccion.footer
     p_foot = footer.paragraphs[0]
     p_foot.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     agregar_borde_superior(p_foot, "CBD5E1", "6")
-    r_f1 = p_foot.add_run("Acclaim Energy México  •  Documento Confidencial  |  Página ")
+    r_f1 = p_foot.add_run("Acclaim Energy México  •  Strategic Energy Management  |  Página ")
     r_f1.font.name = "Calibri"
     r_f1.font.size = Pt(9)
     r_f1.font.color.rgb = RGBColor(100, 116, 139)
@@ -202,61 +262,43 @@ def generar_word_corporativo(texto_md, modulo, filtro, fecha_emision):
     r_f2.font.color.rgb = RGBColor(100, 116, 139)
     agregar_campo_word(p_foot, "NUMPAGES")
 
-    p_titulo = doc.add_paragraph()
-    p_titulo.paragraph_format.space_before = Pt(6)
-    p_titulo.paragraph_format.space_after = Pt(2)
-    r_tit = p_titulo.add_run(f"Reporte de Inteligencia Energética - {modulo}")
-    r_tit.bold = True
-    r_tit.font.name = "Calibri"
-    r_tit.font.size = Pt(18)
-    r_tit.font.color.rgb = RGBColor(30, 41, 59)
-
-    p_meta = doc.add_paragraph()
-    p_meta.paragraph_format.space_after = Pt(14)
-    r_meta = p_meta.add_run(f"Fecha de emisión: {fecha_emision}   |   Filtro aplicado: {filtro}")
-    r_meta.font.name = "Calibri"
-    r_meta.font.size = Pt(10)
-    r_meta.font.color.rgb = RGBColor(100, 116, 139)
-
     for linea in texto_md.strip().splitlines():
         linea = linea.strip()
         if not linea:
             continue
         linea_limpia = linea.replace("**", "").replace("*", "")
-        linea_limpia = re.sub(r'\[([^\]]+)\]\((https?://[^\s\)]+)\)', r'\1 (\2)', linea_limpia)
         if linea_limpia.startswith("#### "):
             p = doc.add_paragraph()
-            p.paragraph_format.space_before = Pt(10)
-            p.paragraph_format.space_after = Pt(3)
+            p.paragraph_format.space_before = Pt(16)
+            p.paragraph_format.space_after = Pt(6)
+            p.paragraph_format.keep_with_next = True
             r = p.add_run(linea_limpia.replace("#", "").strip())
             r.bold = True
             r.font.name = "Calibri"
             r.font.size = Pt(12)
-            r.font.color.rgb = RGBColor(166, 9, 61)
+            r.font.color.rgb = RGBColor(30, 41, 59)
         elif linea_limpia.startswith("### ") or linea_limpia.startswith("## ") or linea_limpia.startswith("# "):
             p = doc.add_paragraph()
-            p.paragraph_format.space_before = Pt(14)
-            p.paragraph_format.space_after = Pt(4)
+            p.paragraph_format.space_before = Pt(20)
+            p.paragraph_format.space_after = Pt(8)
+            p.paragraph_format.keep_with_next = True
             r = p.add_run(linea_limpia.replace("#", "").strip())
             r.bold = True
             r.font.name = "Calibri"
-            r.font.size = Pt(14)
-            r.font.color.rgb = RGBColor(30, 41, 59)
+            r.font.size = Pt(13.5)
+            r.font.color.rgb = RGBColor(166, 9, 61)
         elif linea_limpia.startswith("- ") or linea_limpia.startswith("• "):
             p = doc.add_paragraph(style="List Bullet")
-            p.paragraph_format.space_after = Pt(4)
-            r = p.add_run(linea_limpia[2:].replace("#", "").strip())
-            r.font.name = "Calibri"
-            r.font.size = Pt(10.5)
-            r.font.color.rgb = RGBColor(30, 41, 59)
+            p.paragraph_format.space_before = Pt(2)
+            p.paragraph_format.space_after = Pt(7)
+            p.paragraph_format.line_spacing = 1.3
+            escribir_linea_con_links(p, linea_limpia[2:].replace("#", "").strip())
         else:
             p = doc.add_paragraph()
-            p.paragraph_format.space_after = Pt(8)
-            p.paragraph_format.line_spacing = 1.15
-            r = p.add_run(linea_limpia.replace("#", "").strip())
-            r.font.name = "Calibri"
-            r.font.size = Pt(10.5)
-            r.font.color.rgb = RGBColor(30, 41, 59)
+            p.paragraph_format.space_before = Pt(2)
+            p.paragraph_format.space_after = Pt(11)
+            p.paragraph_format.line_spacing = 1.35
+            escribir_linea_con_links(p, linea_limpia.replace("#", "").strip())
 
     buffer = BytesIO()
     doc.save(buffer)
