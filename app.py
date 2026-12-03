@@ -244,9 +244,17 @@ if st.session_state.buscando:
                 aprendizaje = ("\nREGLAS APRENDIDAS:\n" + "\n".join(f"- {r}" for r in reglas)) if reglas else ""
                 prompt = (
                     f"Eres analista senior de inteligencia energética en México. Fecha: {fecha_str}. "
-                    f"Módulo: {vista} ({filtro_especifico}). Redacta un reporte COMPLETO y DETALLADO basado solo en estas fuentes.{aprendizaje}\n"
+                    f"Módulo: {vista} ({filtro_especifico}). Redacta un reporte COMPLETO, ESTRUCTURADO y DETALLADO basado solo en estas fuentes.{aprendizaje}\n"
+                    f"ESTRUCTURA OBLIGATORIA:\n"
+                    f"**Reporte de Inteligencia Energética**\n"
+                    f"**Fecha:** {fecha_str} | **Módulo:** {vista} ({filtro_especifico})\n\n"
+                    f"### Resumen Ejecutivo\n"
+                    f"(Un párrafo directo con el panorama general y los hallazgos más importantes, sin saludos ni frases como 'Como analista senior...').\n\n"
+                    f"### Hallazgos Principales\n"
+                    f"(Organiza la información por subtemas claros con subtítulos en negritas y párrafos bien estructurados).\n\n"
                     f"REGLAS: 1) Incrusta enlaces Markdown [Medio u Organismo](URL) dentro de cada párrafo sin espacios en la URL (sin lista final). "
-                    f"2) Prioriza hechos cercanos a {fecha_str}. 3) No inventes datos.\n"
+                    f"2) Prioriza hechos cercanos a {fecha_str}. 3) No inventes datos. "
+                    f"4) Usa exactamente la misma estructura y calidad de redacción en todos los módulos.\n"
                     f"FUENTES:\n{contexto}\nCONSULTA: {pregunta}"
                 )
                 time.sleep(0.4)
