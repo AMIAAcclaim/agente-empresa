@@ -1,12 +1,18 @@
 import os
 import re
 import time
+from io import BytesIO
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import streamlit as st
 from google import genai
 from google.genai import types
 from tavily import TavilyClient
+from docx import Document
+from docx.shared import Inches, Pt, RGBColor
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import nsdecls, qn
 from estilos import aplicar_identidad_acclaim, mostrar_logo_sidebar
 from fuentes import MEDIOS_MAPA, rastrear_vista_actual
 
@@ -97,6 +103,8 @@ if "reporte_actual" not in st.session_state:
     st.session_state.reporte_actual = ""
 if "reporte_html" not in st.session_state:
     st.session_state.reporte_html = ""
+if "reporte_md_crudo" not in st.session_state:
+    st.session_state.reporte_md_crudo = ""
 
 ahora_mx = datetime.now(ZoneInfo("America/Mexico_City"))
 fecha_str = ahora_mx.strftime("%d/%m/%Y")
@@ -108,15 +116,152 @@ def cambiar_vista(nueva_vista):
     st.session_state.buscando = False
     st.session_state.reporte_actual = ""
     st.session_state.reporte_html = ""
+    st.session_state.reporte_md_crudo = ""
 
 def iniciar_busqueda():
     st.session_state.buscando = True
     st.session_state.reporte_actual = ""
     st.session_state.reporte_html = ""
+    st.session_state.reporte_md_crudo = ""
 
 def detener_busqueda():
     st.session_state.buscando = False
+def agregar_borde_inferior(parrafo, color_hex="A6093D", grosor="12"):
+    pPr = parrafo._p.get_or_add_pPr()
+    pBdr = parse_xml(f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="{grosor}" w:space="4" w:color="{color_hex}"/></w:pBdr>')
+    pPr.append(pBdr)
 
+def agregar_borde_superior(parrafo, color_hex="CBD5E1", grosor="6"):
+    pPr = parrafo._p.get_or_add_pPr()
+    pBdr = parse_xml(f'<w:pBdr {nsdecls("w")}><w:top w:val="single" w:sz="{grosor}" w:space="4" w:color="{color_hex}"/></w:pBdr>')
+    pPr.append(pBdr)
+
+def agregar_campo_word(parrafo, nombre_campo):
+    run = parrafo.add_run()
+    run.font.name = "Calibri"
+    run.font.size = Pt(9)
+    run.font.color.rgb = RGBColor(100, 116, 139)
+    fldChar1 = OxmlElement('w:fldChar')
+    fldChar1.set(qn('w:fldCharType'), 'begin')
+    instrText = OxmlElement('w:instrText')
+    instrText.set(qn('xml:space'), 'preserve')
+    instrText.text = f" {nombre_campo} "
+    fldChar2 = OxmlElement('w:fldChar')
+    fldChar2.set(qn('w:fldCharType'), 'separate')
+    fldChar3 = OxmlElement('w:fldChar')
+    fldChar3.set(qn('w:fldCharType'), 'end')
+    run._r.append(fldChar1)
+    run._r.append(instrText)
+    run._r.append(fldChar2)
+    run._r.append(fldChar3)
+
+def generar_word_corporativo(texto_md, modulo, filtro, fecha_emision):
+    doc = Document()
+    seccion = doc.sections[0]
+    seccion.top_margin = Inches(0.9)
+    seccion.bottom_margin = Inches(0.85)
+    seccion.left_margin = Inches(0.9)
+    seccion.right_margin = Inches(0.9)
+
+    header = seccion.header
+    p_head = header.paragraphs[0]
+    p_head.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    rutas_logo = ["logo_acclaim.png", "logo.png", "assets/logo.png", "assets/logo_acclaim.png"]
+    logo_encontrado = next((r for r in rutas_logo if os.path.exists(r)), None)
+    if logo_encontrado:
+        run_img = p_head.add_run()
+        run_img.add_picture(logo_encontrado, width=Inches(1.65))
+        run_sub = p_head.add_run("   |   Inteligencia Energética & Análisis de Mercado")
+        run_sub.font.name = "Calibri"
+        run_sub.font.size = Pt(9.5)
+        run_sub.font.color.rgb = RGBColor(100, 116, 139)
+    else:
+        run_marca = p_head.add_run("ACCLAIM ENERGY")
+        run_marca.bold = True
+        run_marca.font.name = "Calibri"
+        run_marca.font.size = Pt(14)
+        run_marca.font.color.rgb = RGBColor(166, 9, 61)
+        run_tag = p_head.add_run("   |   innovation. expertise. results.")
+        run_tag.font.name = "Calibri"
+        run_tag.font.size = Pt(9.5)
+        run_tag.font.color.rgb = RGBColor(100, 116, 139)
+    agregar_borde_inferior(p_head, "A6093D", "12")
+
+    footer = seccion.footer
+    p_foot = footer.paragraphs[0]
+    p_foot.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    agregar_borde_superior(p_foot, "CBD5E1", "6")
+    r_f1 = p_foot.add_run("Acclaim Energy México  •  Documento Confidencial  |  Página ")
+    r_f1.font.name = "Calibri"
+    r_f1.font.size = Pt(9)
+    r_f1.font.color.rgb = RGBColor(100, 116, 139)
+    agregar_campo_word(p_foot, "PAGE")
+    r_f2 = p_foot.add_run(" de ")
+    r_f2.font.name = "Calibri"
+    r_f2.font.size = Pt(9)
+    r_f2.font.color.rgb = RGBColor(100, 116, 139)
+    agregar_campo_word(p_foot, "NUMPAGES")
+
+    p_titulo = doc.add_paragraph()
+    p_titulo.paragraph_format.space_before = Pt(6)
+    p_titulo.paragraph_format.space_after = Pt(2)
+    r_tit = p_titulo.add_run(f"Reporte de Inteligencia Energética - {modulo}")
+    r_tit.bold = True
+    r_tit.font.name = "Calibri"
+    r_tit.font.size = Pt(18)
+    r_tit.font.color.rgb = RGBColor(30, 41, 59)
+
+    p_meta = doc.add_paragraph()
+    p_meta.paragraph_format.space_after = Pt(14)
+    r_meta = p_meta.add_run(f"Fecha de emisión: {fecha_emision}   |   Filtro aplicado: {filtro}")
+    r_meta.font.name = "Calibri"
+    r_meta.font.size = Pt(10)
+    r_meta.font.color.rgb = RGBColor(100, 116, 139)
+
+    for linea in texto_md.strip().splitlines():
+        linea = linea.strip()
+        if not linea:
+            continue
+        linea_limpia = linea.replace("**", "").replace("*", "")
+        linea_limpia = re.sub(r'\[([^\]]+)\]\((https?://[^\s\)]+)\)', r'\1 (\2)', linea_limpia)
+        if linea_limpia.startswith("#### "):
+            p = doc.add_paragraph()
+            p.paragraph_format.space_before = Pt(10)
+            p.paragraph_format.space_after = Pt(3)
+            r = p.add_run(linea_limpia.replace("#", "").strip())
+            r.bold = True
+            r.font.name = "Calibri"
+            r.font.size = Pt(12)
+            r.font.color.rgb = RGBColor(166, 9, 61)
+        elif linea_limpia.startswith("### ") or linea_limpia.startswith("## ") or linea_limpia.startswith("# "):
+            p = doc.add_paragraph()
+            p.paragraph_format.space_before = Pt(14)
+            p.paragraph_format.space_after = Pt(4)
+            r = p.add_run(linea_limpia.replace("#", "").strip())
+            r.bold = True
+            r.font.name = "Calibri"
+            r.font.size = Pt(14)
+            r.font.color.rgb = RGBColor(30, 41, 59)
+        elif linea_limpia.startswith("- ") or linea_limpia.startswith("• "):
+            p = doc.add_paragraph(style="List Bullet")
+            p.paragraph_format.space_after = Pt(4)
+            r = p.add_run(linea_limpia[2:].replace("#", "").strip())
+            r.font.name = "Calibri"
+            r.font.size = Pt(10.5)
+            r.font.color.rgb = RGBColor(30, 41, 59)
+        else:
+            p = doc.add_paragraph()
+            p.paragraph_format.space_after = Pt(8)
+            p.paragraph_format.line_spacing = 1.15
+            r = p.add_run(linea_limpia.replace("#", "").strip())
+            r.font.name = "Calibri"
+            r.font.size = Pt(10.5)
+            r.font.color.rgb = RGBColor(30, 41, 59)
+
+    buffer = BytesIO()
+    doc.save(buffer)
+    buffer.seek(0)
+    return buffer.getvalue()
 def formatear_reporte_limpio(texto_md):
     lineas = texto_md.strip().splitlines()
     html_partes = []
@@ -197,6 +342,7 @@ with st.sidebar:
 
 banner_html = '<div class="banner-acclaim"><div><h1>Acclaim Energy IA Agent</h1><p>Inteligencia de medios externos sobre Acclaim Energy y el Sector Eléctrico</p><div class="tagline-acclaim">innovation. expertise. results.</div></div></div>'
 st.markdown(banner_html, unsafe_allow_html=True)
+
 vista = st.session_state.vista_actual
 filtro_especifico = "Todos los sitios prioritarios"
 opciones_medios = ["Todos los sitios prioritarios"] + list(MEDIOS_MAPA.keys())
@@ -240,7 +386,6 @@ else:
         st.session_state.consulta_rapida = "Proyectos solares, eólicos y almacenamiento en baterías en México"
     if c3.button("Transmisión y Distribución", use_container_width=True):
         st.session_state.consulta_rapida = "Noticias sobre redes de transmisión y subestaciones eléctricas"
-
 pregunta = st.text_input("Consulta personalizada:", value=st.session_state.consulta_rapida, placeholder="Escribe tu consulta aquí...")
 
 def llamar_gemini(prompt_texto):
@@ -320,6 +465,7 @@ if st.session_state.buscando:
                 reporte = llamar_gemini(prompt)
                 texto_sin_simbolos = reporte.replace("**", "").replace("*", "").replace("#", "")
 
+                st.session_state.reporte_md_crudo = reporte
                 st.session_state.reporte_actual = texto_sin_simbolos
                 st.session_state.reporte_html = formatear_reporte_limpio(reporte)
                 st.session_state.buscando = False
@@ -340,9 +486,15 @@ if st.session_state.reporte_html:
         f'</div>'
     )
     st.markdown(encabezado_reporte, unsafe_allow_html=True)
+    archivo_word = generar_word_corporativo(
+        st.session_state.reporte_md_crudo,
+        vista,
+        filtro_especifico,
+        fecha_str
+    )
     st.download_button(
-        "Descargar reporte (.txt)",
-        data=f"Reporte de Inteligencia Energética - {vista}\nFecha de emisión: {fecha_str}\n\n{st.session_state.reporte_actual}",
-        file_name=f"reporte_{vista.lower()}_{ahora_mx.strftime('%Y%m%d')}.txt",
-        mime="text/plain"
+        "Descargar reporte corporativo (.docx)",
+        data=archivo_word,
+        file_name=f"Reporte_Acclaim_{vista}_{ahora_mx.strftime('%Y%m%d')}.docx",
+        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )
