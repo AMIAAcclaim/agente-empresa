@@ -125,7 +125,7 @@ def enviar_correo(nombre_archivo):
     msg["Subject"] = f"Reporte Semanal de Inteligencia Energética - {EMPRESA} ({fecha_hoy})"
     msg["From"] = remitente
     msg["To"] = ", ".join(destinatarios)
-        msg.set_content(f"Buen día,\n\nSe adjunta el reporte semanal automatizado correspondiente al periodo del {hace_7_dias} al {fecha_hoy}.\n\nSaludos,\nAcclaim Energy IA Agent")
+    msg.set_content(f"Buen día,\n\nSe adjunta el reporte semanal automatizado correspondiente al periodo del {hace_7_dias} al {fecha_hoy}.\n\nSaludos,\nAcclaim Energy IA Agent")
     with open(nombre_archivo, "rb") as f:
         msg.add_attachment(f.read(), maintype="application", subtype="vnd.openxmlformats-officedocument.wordprocessingml.document", filename=nombre_archivo)
     host_correo = "smtp." + "gmail.com"
