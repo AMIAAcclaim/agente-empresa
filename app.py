@@ -182,11 +182,12 @@ if st.session_state.buscando:
                 st.error(f"Ocurrió un error: {e}")
 
 if st.session_state.reporte_actual:
-    st.subheader("Reporte Ejecutivo")
-    st.markdown(st.session_state.reporte_actual)
+    tarjeta_html = '<div class="tarjeta-reporte">' + st.session_state.reporte_actual + '</div>'
+    st.markdown(tarjeta_html, unsafe_allow_html=True)
     st.download_button(
         "Descargar reporte (.md)",
         data=st.session_state.reporte_actual,
         file_name=f"reporte_{vista.lower()}_{ahora_mx.strftime('%Y%m%d')}.md",
         mime="text/markdown"
     )
+
