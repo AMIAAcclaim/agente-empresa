@@ -23,7 +23,15 @@ def iniciar_clientes():
     return g_client, t_client
 
 client, tavily = iniciar_clientes()
-st.set_page_config(page_title="Acclaim Energy IA Agent", layout="wide", initial_sidebar_state="expanded")
+
+rutas_icono = ["icono_acclaim.png", "logo_acclaim.png", "logo.png", "assets/icono_acclaim.png", "assets/logo.png"]
+icono_pestana = next((r for r in rutas_icono if os.path.exists(r)), None)
+st.set_page_config(
+    page_title="Acclaim Energy IA Agent",
+    page_icon=icono_pestana,
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 aplicar_identidad_acclaim()
 
 st.markdown("""
