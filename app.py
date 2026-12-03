@@ -464,10 +464,9 @@ if st.session_state.buscando:
         try:
             dibujar_progreso(panel_estado, 1)
             reglas = st.session_state.reglas_aprendidas
-            filtro_extra = " ".join(reglas) if reglas else ""
             limpias = rastrear_vista_actual(
                 tavily, vista, "Todo (Acclaim Energy + Sector Eléctrico)",
-                filtro_especifico, pregunta, anio_mes, filtro_extra
+                filtro_especifico, pregunta, anio_mes, ""
             )
 
             if not st.session_state.buscando:
@@ -482,23 +481,34 @@ if st.session_state.buscando:
                 resumen_fuentes = f"{len(limpias)} fuentes relevantes encontradas"
                 dibujar_progreso(panel_estado, 2, resumen_fuentes)
                 contexto = ("\n\n" + "=" * 20 + "\n\n").join(limpias)
-                aprendizaje = ("\nREGLAS APRENDIDAS:\n" + "\n".join(f"- {r}" for r in reglas)) if reglas else ""
+
+                if reglas:
+                    lista_reglas = "\n".join(f"- {r}" for r in reglas)
+                    bloque_usuario = (
+                        f"\nINSTRUCCIONES PRIORITARIAS DEL USUARIO (OBLIGATORIAS - ANULAN CUALQUIER REGLA ANTERIOR SI HAY CONFLICTO):\n"
+                        f"{lista_reglas}\n"
+                        f"Aplica estas instrucciones de forma visible y directa en todo el reporte (por ejemplo, si pide viñetas, usa viñetas '- ' en todo el análisis; si pide brevedad, hazlo muy corto).\n"
+                    )
+                else:
+                    bloque_usuario = ""
+
                 prompt = (
                     f"Eres analista senior de inteligencia energética en México. Fecha: {fecha_str}. "
-                    f"Módulo: {vista} ({filtro_especifico}). Redacta un reporte EJECUTIVO, MUY ORGANIZADO Y FÁCIL DE ESCANEAR basado solo en estas fuentes.{aprendizaje}\n"
-                    f"FORMATO VISUAL OBLIGATORIO (no escribas saludos, ni 'Como analista senior...', ni repitas título o fecha):\n"
+                    f"Módulo: {vista} ({filtro_especifico}). Redacta un reporte EJECUTIVO, MUY ORGANIZADO Y FÁCIL DE ESCANEAR basado solo en estas fuentes.\n"
+                    f"FORMATO VISUAL BASE (no escribas saludos, ni 'Como analista senior...', ni repitas título o fecha):\n"
                     f"### Puntos Clave en 30 Segundos\n"
                     f"- Idea principal 1 con dato concreto y enlace integrado.\n"
                     f"- Idea principal 2 con dato concreto y enlace integrado.\n"
                     f"- Idea principal 3 con dato concreto y enlace integrado.\n\n"
                     f"### Análisis Detallado por Tema\n"
                     f"(Divide la información en 2 a 4 subtítulos claros usando exactamente '#### Nombre del Tema'. "
-                    f"Dentro de cada tema redacta únicamente en párrafos breves y bien estructurados de 3 a 4 renglones, SIN usar viñetas ni listas).\n\n"
+                    f"Por defecto redacta en párrafos breves de 3 a 4 renglones sin viñetas, EXCEPTO si las instrucciones prioritarias del usuario piden viñetas u otro formato).\n\n"
                     f"### Implicaciones para el Sector\n"
                     f"- Impacto operativo o regulatorio: Breve conclusión práctica.\n\n"
-                    f"REGLAS ESTRICTAS: 1) NO USES NINGÚN ASTERISCO (* o **) EN TODO EL TEXTO. "
+                    f"REGLAS GENERALES: 1) NO USES NINGÚN ASTERISCO (* o **) EN TODO EL TEXTO. "
                     f"2) Incrusta enlaces Markdown [Medio u Organismo](URL) dentro del texto sin espacios en la URL (sin lista final de fuentes). "
                     f"3) Prioriza hechos cercanos a {fecha_str}. 4) No inventes datos.\n"
+                    f"{bloque_usuario}"
                     f"FUENTES:\n{contexto}\nCONSULTA: {pregunta}"
                 )
                 time.sleep(0.4)
