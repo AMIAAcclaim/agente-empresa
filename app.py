@@ -1,4 +1,5 @@
 import os
+import re
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -73,6 +74,14 @@ st.markdown("""
 .texto-pendiente {
     color: #94a3b8;
 }
+.tarjeta-reporte a {
+    color: #a6093d !important;
+    font-weight: 600;
+    text-decoration: underline;
+}
+.tarjeta-reporte a:hover {
+    color: #7a062c !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -86,6 +95,8 @@ if "buscando" not in st.session_state:
     st.session_state.buscando = False
 if "reporte_actual" not in st.session_state:
     st.session_state.reporte_actual = ""
+if "reporte_html" not in st.session_state:
+    st.session_state.reporte_html = ""
 
 ahora_mx = datetime.now(ZoneInfo("America/Mexico_City"))
 fecha_str = ahora_mx.strftime("%d/%m/%Y")
@@ -96,13 +107,56 @@ def cambiar_vista(nueva_vista):
     st.session_state.consulta_rapida = ""
     st.session_state.buscando = False
     st.session_state.reporte_actual = ""
+    st.session_state.reporte_html = ""
 
 def iniciar_busqueda():
     st.session_state.buscando = True
     st.session_state.reporte_actual = ""
+    st.session_state.reporte_html = ""
 
 def detener_busqueda():
     st.session_state.buscando = False
+
+def formatear_reporte_limpio(texto_md):
+    lineas = texto_md.strip().splitlines()
+    html_partes = []
+    en_lista = False
+    for linea in lineas:
+        linea = linea.strip()
+        if not linea:
+            if en_lista:
+                html_partes.append("</ul>")
+                en_lista = False
+            continue
+        linea = linea.replace("**", "").replace("*", "")
+        linea = re.sub(r'\[([^\]]+)\]\((https?://[^\s\)]+)\)', r'<a href="\2" target="_blank" rel="noopener noreferrer">\1</a>', linea)
+        if linea.startswith("#### "):
+            if en_lista:
+                html_partes.append("</ul>")
+                en_lista = False
+            titulo = linea.replace("#", "").strip()
+            html_partes.append(f'<h4 style="color:#1e293b; font-size:16px; font-weight:700; margin-top:16px; margin-bottom:6px;">{titulo}</h4>')
+        elif linea.startswith("### ") or linea.startswith("## ") or linea.startswith("# "):
+            if en_lista:
+                html_partes.append("</ul>")
+                en_lista = False
+            titulo = linea.replace("#", "").strip()
+            html_partes.append(f'<h3 style="color:#1e293b; font-size:19px; font-weight:700; margin-top:20px; margin-bottom:8px;">{titulo}</h3>')
+        elif linea.startswith("- ") or linea.startswith("• "):
+            if not en_lista:
+                html_partes.append('<ul style="margin-top:4px; margin-bottom:12px; padding-left:20px; color:#1e293b;">')
+                en_lista = True
+            item = linea[2:].replace("#", "").strip()
+            html_partes.append(f'<li style="margin-bottom:6px; line-height:1.6;">{item}</li>')
+        else:
+            if en_lista:
+                html_partes.append("</ul>")
+                en_lista = False
+            parrafo = linea.replace("#", "").strip()
+            html_partes.append(f'<p style="color:#1e293b; font-size:15px; line-height:1.65; margin-bottom:12px;">{parrafo}</p>')
+    if en_lista:
+        html_partes.append("</ul>")
+    return "\n".join(html_partes)
 
 def dibujar_progreso(contenedor, paso_activo, detalle_paso2=""):
     pasos = [
@@ -245,13 +299,13 @@ if st.session_state.buscando:
                 prompt = (
                     f"Eres analista senior de inteligencia energética en México. Fecha: {fecha_str}. "
                     f"Módulo: {vista} ({filtro_especifico}). Redacta un reporte EJECUTIVO, MUY ORGANIZADO Y FÁCIL DE ESCANEAR basado solo en estas fuentes.{aprendizaje}\n"
-                    f"FORMATO VISUAL OBLIGATORIO (no escribas saludos, ni 'Como analista senior...', ni repitas título o fecha porque ya están en el encabezado):\n"
+                    f"FORMATO VISUAL OBLIGATORIO (no escribas saludos, ni 'Como analista senior...', ni repitas título o fecha):\n"
                     f"### Puntos Clave en 30 Segundos\n"
                     f"- Idea principal 1 con dato concreto y enlace integrado.\n"
                     f"- Idea principal 2 con dato concreto y enlace integrado.\n"
                     f"- Idea principal 3 con dato concreto y enlace integrado.\n\n"
                     f"### Análisis Detallado por Tema\n"
-                    f"(Divide la información en 2 a 4 subtítulos claros usando '#### Nombre del Tema'. "
+                    f"(Divide la información en 2 a 4 subtítulos claros usando exactamente '#### Nombre del Tema'. "
                     f"Dentro de cada tema redacta únicamente en párrafos breves y bien estructurados de 3 a 4 renglones, SIN usar viñetas ni listas).\n\n"
                     f"### Implicaciones para el Sector\n"
                     f"- Impacto operativo o regulatorio: Breve conclusión práctica.\n\n"
@@ -264,9 +318,10 @@ if st.session_state.buscando:
 
                 dibujar_progreso(panel_estado, 3, resumen_fuentes)
                 reporte = llamar_gemini(prompt)
-                reporte_limpio = reporte.replace("**", "").replace("*", "")
+                texto_sin_simbolos = reporte.replace("**", "").replace("*", "").replace("#", "")
 
-                st.session_state.reporte_actual = reporte_limpio
+                st.session_state.reporte_actual = texto_sin_simbolos
+                st.session_state.reporte_html = formatear_reporte_limpio(reporte)
                 st.session_state.buscando = False
                 panel_estado.empty()
                 st.rerun()
@@ -275,19 +330,19 @@ if st.session_state.buscando:
             panel_estado.empty()
             st.error(f"Ocurrió un error: {e}")
 
-if st.session_state.reporte_actual:
+if st.session_state.reporte_html:
     encabezado_reporte = (
         f'<div class="tarjeta-reporte">'
-        f'<h2 style="margin-top:0; margin-bottom:4px; color:#a6093d;">Reporte de Inteligencia Energética - {vista}</h2>'
+        f'<h2 style="margin-top:0; margin-bottom:4px; color:#1e293b; font-size:23px; font-weight:700;">Reporte de Inteligencia Energética - {vista}</h2>'
         f'<p style="margin-top:0; margin-bottom:18px; color:#64748b; font-size:14px;">Fecha de emisión: {fecha_str} | Filtro aplicado: {filtro_especifico}</p>'
         f'<hr style="border:none; border-top:1px solid #e2e8f0; margin-bottom:18px;">'
-        f'{st.session_state.reporte_actual}'
+        f'{st.session_state.reporte_html}'
         f'</div>'
     )
     st.markdown(encabezado_reporte, unsafe_allow_html=True)
     st.download_button(
-        "Descargar reporte (.md)",
-        data=f"# Reporte de Inteligencia Energética - {vista}\nFecha de emisión: {fecha_str}\n\n{st.session_state.reporte_actual}",
-        file_name=f"reporte_{vista.lower()}_{ahora_mx.strftime('%Y%m%d')}.md",
-        mime="text/markdown"
+        "Descargar reporte (.txt)",
+        data=f"Reporte de Inteligencia Energética - {vista}\nFecha de emisión: {fecha_str}\n\n{st.session_state.reporte_actual}",
+        file_name=f"reporte_{vista.lower()}_{ahora_mx.strftime('%Y%m%d')}.txt",
+        mime="text/plain"
     )
