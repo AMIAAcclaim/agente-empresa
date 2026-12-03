@@ -245,28 +245,28 @@ if st.session_state.buscando:
                 prompt = (
                     f"Eres analista senior de inteligencia energética en México. Fecha: {fecha_str}. "
                     f"Módulo: {vista} ({filtro_especifico}). Redacta un reporte EJECUTIVO, MUY ORGANIZADO Y FÁCIL DE ESCANEAR basado solo en estas fuentes.{aprendizaje}\n"
-                    f"FORMATO VISUAL OBLIGATORIO (no escribas saludos ni 'Como analista senior...'):\n"
-                    f"## Reporte de Inteligencia Energética\n"
-                    f"**Fecha:** {fecha_str} | **Módulo:** {vista} ({filtro_especifico})\n\n"
+                    f"FORMATO VISUAL OBLIGATORIO (no escribas saludos, ni 'Como analista senior...', ni repitas título o fecha porque ya están en el encabezado):\n"
                     f"### Puntos Clave en 30 Segundos\n"
-                    f"- **Idea principal 1:** Dato concreto con enlace integrado.\n"
-                    f"- **Idea principal 2:** Dato concreto con enlace integrado.\n"
-                    f"- **Idea principal 3:** Dato concreto con enlace integrado.\n\n"
+                    f"- Idea principal 1 con dato concreto y enlace integrado.\n"
+                    f"- Idea principal 2 con dato concreto y enlace integrado.\n"
+                    f"- Idea principal 3 con dato concreto y enlace integrado.\n\n"
                     f"### Análisis Detallado por Tema\n"
                     f"(Divide la información en 2 a 4 subtítulos claros usando '#### Nombre del Tema'. "
-                    f"Dentro de cada tema redacta únicamente en párrafos breves y bien estructurados de 3 a 4 renglones resaltando conceptos clave en **negritas**, SIN usar viñetas ni listas).\n\n"
+                    f"Dentro de cada tema redacta únicamente en párrafos breves y bien estructurados de 3 a 4 renglones, SIN usar viñetas ni listas).\n\n"
                     f"### Implicaciones para el Sector\n"
-                    f"- **Impacto operativo / regulatorio:** Breve conclusión práctica.\n\n"
-                    f"REGLAS ESTRICTAS: 1) Incrusta enlaces Markdown [Medio u Organismo](URL) dentro del texto sin espacios en la URL (sin lista final de fuentes). "
-                    f"2) Prioriza hechos cercanos a {fecha_str}. 3) No inventes datos. 4) Evita bloques largos de texto continuo.\n"
+                    f"- Impacto operativo o regulatorio: Breve conclusión práctica.\n\n"
+                    f"REGLAS ESTRICTAS: 1) NO USES NINGÚN ASTERISCO (* o **) EN TODO EL TEXTO. "
+                    f"2) Incrusta enlaces Markdown [Medio u Organismo](URL) dentro del texto sin espacios en la URL (sin lista final de fuentes). "
+                    f"3) Prioriza hechos cercanos a {fecha_str}. 4) No inventes datos.\n"
                     f"FUENTES:\n{contexto}\nCONSULTA: {pregunta}"
                 )
                 time.sleep(0.4)
 
                 dibujar_progreso(panel_estado, 3, resumen_fuentes)
                 reporte = llamar_gemini(prompt)
+                reporte_limpio = reporte.replace("**", "").replace("*", "")
 
-                st.session_state.reporte_actual = reporte
+                st.session_state.reporte_actual = reporte_limpio
                 st.session_state.buscando = False
                 panel_estado.empty()
                 st.rerun()
@@ -276,11 +276,18 @@ if st.session_state.buscando:
             st.error(f"Ocurrió un error: {e}")
 
 if st.session_state.reporte_actual:
-    tarjeta_html = '<div class="tarjeta-reporte">' + st.session_state.reporte_actual + '</div>'
-    st.markdown(tarjeta_html, unsafe_allow_html=True)
+    encabezado_reporte = (
+        f'<div class="tarjeta-reporte">'
+        f'<h2 style="margin-top:0; margin-bottom:4px; color:#a6093d;">Reporte de Inteligencia Energética - {vista}</h2>'
+        f'<p style="margin-top:0; margin-bottom:18px; color:#64748b; font-size:14px;">Fecha de emisión: {fecha_str} | Filtro aplicado: {filtro_especifico}</p>'
+        f'<hr style="border:none; border-top:1px solid #e2e8f0; margin-bottom:18px;">'
+        f'{st.session_state.reporte_actual}'
+        f'</div>'
+    )
+    st.markdown(encabezado_reporte, unsafe_allow_html=True)
     st.download_button(
         "Descargar reporte (.md)",
-        data=st.session_state.reporte_actual,
+        data=f"# Reporte de Inteligencia Energética - {vista}\nFecha de emisión: {fecha_str}\n\n{st.session_state.reporte_actual}",
         file_name=f"reporte_{vista.lower()}_{ahora_mx.strftime('%Y%m%d')}.md",
         mime="text/markdown"
     )
