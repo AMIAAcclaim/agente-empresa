@@ -116,7 +116,7 @@ else:
 pregunta = st.text_input("Consulta personalizada:", value=st.session_state.consulta_rapida, placeholder="Escribe tu consulta aquí...")
 
 def llamar_gemini(prompt_texto):
-    for modelo in ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]:
+    for modelo in ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]:
         try:
             resp = client.models.generate_content(
                 model=modelo,
