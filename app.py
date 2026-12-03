@@ -103,9 +103,13 @@ else:
 pregunta = st.text_input("Consulta personalizada:", value=st.session_state.consulta_rapida, placeholder="Escribe tu consulta aquí...")
 
 def llamar_gemini(prompt_texto):
-    for modelo in ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]:
+    for modelo in ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]:
         try:
-            resp = client.models.generate_content(model=modelo, contents=prompt_texto, config=types.GenerateContentConfig(temperature=0.2))
+            resp = client.models.generate_content(
+                model=modelo,
+                contents=prompt_texto,
+                config=types.GenerateContentConfig(temperature=0.2)
+            )
             return resp.text
         except Exception as err:
             ultimo = err
@@ -115,24 +119,39 @@ if st.button("Investigar ahora", type="primary"):
     if not pregunta.strip():
         st.warning("Por favor escribe una consulta o selecciona una opción rápida.")
     else:
-        estado = st.status(f"Rastreando fuentes prioritarias ({fecha_str})...", expanded=True)
-        try:
-            reglas = st.session_state.reglas_aprendidas
-            filtro_extra = " ".join(reglas) if reglas else ""
-            limpias = rastrear_vista_actual(tavily, vista, "Todo (Acclaim Energy + Sector Eléctrico)", filtro_especifico, pregunta, anio_mes, filtro_extra)
-            if not limpias:
-                estado.update(label="Sin hallazgos recientes", state="complete", expanded=False)
-                st.info("No se encontraron publicaciones recientes para esta consulta.")
-            else:
-                contexto = ("\n\n" + "=" * 20 + "\n\n").join(limpias)
-                aprendizaje = ("\nREGLAS APRENDIDAS:\n" + "\n".join(f"- {r}" for r in reglas)) if reglas else ""
-                prompt = f"Eres analista senior de inteligencia energética en México. Fecha: {fecha_str}. Módulo: {vista} ({filtro_especifico}). Redacta un reporte COMPLETO y DETALLADO basado solo en estas fuentes.{aprendizaje}\nREGLAS: 1) Incrusta enlaces Markdown [Medio u Organismo](URL) dentro de cada párrafo (sin lista final). 2) Prioriza hechos cercanos a {fecha_str}. 3) No inventes datos.\nFUENTES:\n{contexto}\nCONSULTA: {pregunta}"
-                reporte = llamar_gemini(prompt)
-                estado.update(label="Reporte listo", state="complete", expanded=False)
-                st.markdown(f'<div class="tarjeta-reporte">{reporte}</div>', unsafe_allow_html=True)
-                st.download_button("Descargar reporte (.md)", data=reporte, file_name=f"reporte_{vista.lower()}_{ahora_mx.strftime('%Y%m%d')}.md", mime="text/markdown")
-        except Exception as e:
-            estado.update(label="Error", state="error")
-            st.error(f"Ocurrió un error: {e}")
-
-
+        with st.status(f"Iniciando investigación ({fecha_str})...", expanded=True) as estado:
+            try:
+                estado.write("🔍 **Paso 1/3:** Rastreando fuentes prioritarias y comunicados oficiales...")
+                reglas = st.session_state.reglas_aprendidas
+                filtro_extra = " ".join(reglas) if reglas else ""
+                limpias = rastrear_vista_actual(
+                    tavily, vista, "Todo (Acclaim Energy + Sector Eléctrico)",
+                    filtro_especifico, pregunta, anio_mes, filtro_extra
+                )
+                if not limpias:
+                    estado.update(label="Sin hallazgos recientes", state="complete", expanded=False)
+                    st.info("No se encontraron publicaciones recientes para esta consulta.")
+                else:
+                    estado.write(f"📄 **Paso 2/3:** Se encontraron {len(limpias)} fuentes relevantes. Analizando contenido con A.M.I.A...")
+                    contexto = ("\n\n" + "=" * 20 + "\n\n").join(limpias)
+                    aprendizaje = ("\nREGLAS APRENDIDAS:\n" + "\n".join(f"- {r}" for r in reglas)) if reglas else ""
+                    prompt = (
+                        f"Eres analista senior de inteligencia energética en México. Fecha: {fecha_str}. "
+                        f"Módulo: {vista} ({filtro_especifico}). Redacta un reporte COMPLETO y DETALLADO basado solo en estas fuentes.{aprendizaje}\n"
+                        f"REGLAS: 1) Incrusta enlaces Markdown [Medio u Organismo](URL) dentro de cada párrafo (sin lista final). "
+                        f"2) Prioriza hechos cercanos a {fecha_str}. 3) No inventes datos.\n"
+                        f"FUENTES:\n{contexto}\nCONSULTA: {pregunta}"
+                    )
+                    estado.write("✍️ **Paso 3/3:** Redactando reporte ejecutivo...")
+                    reporte = llamar_gemini(prompt)
+                    estado.update(label="✅ Reporte listo", state="complete", expanded=False)
+                    st.markdown(f'<div class="tarjeta-reporte">{reporte}</div>', unsafe_allow_html=True)
+                    st.download_button(
+                        "Descargar reporte (.md)",
+                        data=reporte,
+                        file_name=f"reporte_{vista.lower()}_{ahora_mx.strftime('%Y%m%d')}.md",
+                        mime="text/markdown"
+                    )
+            except Exception as e:
+                estado.update(label="❌ Error en la consulta", state="error", expanded=True)
+                st.error(f"Ocurrió un error: {e}")
