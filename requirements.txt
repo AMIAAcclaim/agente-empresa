@@ -2,3 +2,4 @@ google-genai
 tavily-python
 streamlit
 python-docx
+edge-tts
