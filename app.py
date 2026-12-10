@@ -6,6 +6,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from PIL import Image
 import streamlit as st
+import streamlit.components.v1 as components
 from google import genai
 from google.genai import types
 from tavily import TavilyClient
@@ -16,7 +17,7 @@ from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from estilos import aplicar_identidad_acclaim, mostrar_logo_sidebar
 from fuentes import MEDIOS_MAPA, rastrear_vista_actual
-from voz_chatgpt import procesar_charla_voz
+from voz_chatgpt import responder_pregunta_voz
 
 icono_pestana = Image.open("icono_acclaim.png") if os.path.exists("icono_acclaim.png") else None
 
@@ -116,8 +117,10 @@ if "reporte_md_crudo" not in st.session_state:
     st.session_state.reporte_md_crudo = ""
 if "historial_voz" not in st.session_state:
     st.session_state.historial_voz = []
-if "ultimo_hash_audio" not in st.session_state:
-    st.session_state.ultimo_hash_audio = None
+if "reset_voz" not in st.session_state:
+    st.session_state.reset_voz = 0
+if "ultima_pregunta_voz" not in st.session_state:
+    st.session_state.ultima_pregunta_voz = ""
 
 ahora_mx = datetime.now(ZoneInfo("America/Mexico_City"))
 fecha_str = ahora_mx.strftime("%d/%m/%Y")
@@ -440,81 +443,220 @@ else:
         st.session_state.consulta_rapida = "Proyectos solares, eólicos y almacenamiento en baterías en México"
     if c3.button("Transmisión y Distribución", use_container_width=True):
         st.session_state.consulta_rapida = "Noticias sobre redes de transmisión y subestaciones eléctricas"
-st.markdown("""
-<style>
-div[data-testid="stPopover"] > button {
-    width: 46px !important;
-    height: 46px !important;
-    border-radius: 50% !important;
-    background-color: #a6093d !important;
-    color: #ffffff !important;
-    border: none !important;
-    padding: 0 !important;
-    margin-top: 27px !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    box-shadow: 0 2px 6px rgba(166, 9, 61, 0.35) !important;
-    font-size: 20px !important;
-}
-div[data-testid="stPopover"] > button:hover {
-    background-color: #7a062c !important;
-    color: #ffffff !important;
-}
-div[data-testid="stPopover"] > button svg {
-    display: none !important;
-}
-@keyframes pulso_voz {
-    0% { box-shadow: 0 0 0 0 rgba(166, 9, 61, 0.45); }
-    70% { box-shadow: 0 0 0 14px rgba(166, 9, 61, 0); }
-    100% { box-shadow: 0 0 0 0 rgba(166, 9, 61, 0); }
-}
-.orbe-amia {
-    width: 54px; height: 54px; border-radius: 50%;
-    background: radial-gradient(circle at 30% 30%, #d91c5c, #a6093d);
-    animation: pulso_voz 2s infinite;
-    margin: 6px auto 12px auto;
-}
-</style>
-""", unsafe_allow_html=True)
+voz_detectada = st.query_params.get("voz_q", "")
+if voz_detectada and voz_detectada != st.session_state.ultima_pregunta_voz:
+    st.session_state.ultima_pregunta_voz = voz_detectada
+    st.query_params.clear()
+    with st.spinner(f"A.M.I.A. respondiendo a: '{voz_detectada}'..."):
+        contexto_activo = st.session_state.reporte_actual[:3500] if st.session_state.reporte_actual else ""
+        resp_txt, resp_mp3 = responder_pregunta_voz(
+            client, tavily, voz_detectada, st.session_state.historial_voz, contexto_activo
+        )
+        st.session_state.historial_voz.append({"rol": "user", "texto": voz_detectada})
+        st.session_state.historial_voz.append({"rol": "assistant", "texto": resp_txt})
+        st.session_state.audio_pendiente = resp_mp3
+        st.rerun()
 
 col_input, col_mic = st.columns([11, 1])
 with col_input:
     pregunta = st.text_input(
         "Consulta personalizada:",
         value=st.session_state.consulta_rapida,
-        placeholder="Escribe tu consulta aquí o toca el micrófono..."
+        placeholder="Escribe tu consulta aquí o toca el micrófono para hablar..."
     )
 with col_mic:
-    with st.popover("🎙️"):
-        st.markdown('<div class="orbe-amia"></div>', unsafe_allow_html=True)
-        audio_charla = st.audio_input("Habla con A.M.I.A.:", key="mic_popover")
-        if st.button("Limpiar charla", use_container_width=True):
-            st.session_state.historial_voz = []
-            st.session_state.ultimo_hash_audio = None
-            st.rerun()
+    components.html("""
+    <style>
+        body { margin: 0; padding: 0; background: transparent; display: flex; justify-content: center; align-items: flex-end; height: 74px; }
+        #btn-mic {
+            width: 46px; height: 46px; border-radius: 50%;
+            background-color: #a6093d; border: none; color: white;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 2px 6px rgba(166, 9, 61, 0.35); transition: all 0.2s ease;
+        }
+        #btn-mic:hover { background-color: #7a062c; transform: scale(1.05); }
+        #btn-mic.escuchando {
+            background-color: #e11d48;
+            animation: pulso 1.2s infinite;
+        }
+        @keyframes pulso {
+            0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.6); }
+            70% { box-shadow: 0 0 0 12px rgba(225, 29, 72, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
+        }
+    </style>
+    <button id="btn-mic" title="Toca para hablar con A.M.I.A.">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/>
+        </svg>
+    </button>
+    <script>
+        const btn = document.getElementById('btn-mic');
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            const rec = new SpeechRecognition();
+            rec.lang = 'es-MX';
+            rec.interimResults = false;
+            rec.maxAlternatives = 1;
 
-if audio_charla is not None:
-    bytes_in = audio_charla.getvalue()
-    hash_actual = hash(bytes_in)
-    if st.session_state.ultimo_hash_audio != hash_actual:
-        st.session_state.ultimo_hash_audio = hash_actual
-        with st.spinner("A.M.I.A. escuchando y consultando fuentes..."):
-            contexto_activo = st.session_state.reporte_actual[:3500] if st.session_state.reporte_actual else ""
-            resp_txt, resp_mp3 = procesar_charla_voz(
-                client, bytes_in, st.session_state.historial_voz, contexto_activo
-            )
-            st.session_state.historial_voz.append({"rol": "assistant", "texto": resp_txt})
-            if resp_mp3:
-                st.audio(resp_mp3, format="audio/mp3", autoplay=True)
+            btn.onclick = () => {
+                btn.classList.add('escuchando');
+                rec.start();
+            };
+
+            rec.onresult = (event) => {
+                btn.classList.remove('escuchando');
+                const texto = event.results[0][0].transcript;
+                const url = new URL(window.parent.location.href);
+                url.searchParams.set('voz_q', texto);
+                window.parent.location.href = url.toString();
+            };
+
+            rec.onerror = () => { btn.classList.remove('escuchando'); };
+            rec.onend = () => { btn.classList.remove('escuchando'); };
+        } else {
+            btn.onclick = () => alert("Tu navegador no soporta reconocimiento de voz directo. Usa Chrome o Edge.");
+        }
+    </script>
+    """, height=76)
+
+if st.session_state.get("audio_pendiente"):
+    st.audio(st.session_state.audio_pendiente, format="audio/mp3", autoplay=True)
+    st.session_state.audio_pendiente = None
 
 if st.session_state.historial_voz:
-    ultimo_msg = st.session_state.historial_voz[-1]
-    col_resp, col_x = st.columns([11, 1])
-    with col_resp:
-        st.info(f"**A.M.I.A.:** {ultimo_msg['texto']}")
-    with col_x:
-        if st.button("✕", help="Cerrar respuesta de voz"):
+    col_chat, col_limpiar = st.columns([10, 2])
+    with col_chat:
+        for msg in st.session_state.historial_voz[-4:]:
+            if msg["rol"] == "user":
+                st.caption(f"🗣️ **Tú:** {msg['texto']}")
+            else:
+                st.info(f"🎙️ **A.M.I.A.:** {msg['texto']}")
+    with col_limpiar:
+        if st.button("🗑️ Limpiar chat", key=f"btn_limpiar_{st.session_state.reset_voz}", use_container_width=True):
             st.session_state.historial_voz = []
-            st.session_state.ultimo_hash_audio = None
+            st.session_state.ultima_pregunta_voz = ""
+            st.session_state.audio_pendiente = None
+            st.session_state.reset_voz += 1
+            st.query_params.clear()
             st.rerun()
+def llamar_gemini(prompt_texto):
+    modelos = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+    ultimo = None
+    for intento in range(2):
+        for modelo in modelos:
+            try:
+                resp = client.models.generate_content(
+                    model=modelo,
+                    contents=prompt_texto,
+                    config=types.GenerateContentConfig(temperature=0.2)
+                )
+                return resp.text
+            except Exception as err:
+                ultimo = err
+                time.sleep(1.5)
+    raise ultimo
+
+col_btn1, col_btn2 = st.columns([1, 4])
+with col_btn1:
+    st.button("Investigar ahora", type="primary", on_click=iniciar_busqueda, use_container_width=True)
+with col_btn2:
+    if st.session_state.buscando:
+        st.button("Detener búsqueda", type="secondary", on_click=detener_busqueda)
+
+panel_estado = st.empty()
+
+if st.session_state.buscando:
+    if not pregunta.strip():
+        st.session_state.buscando = False
+        st.warning("Por favor escribe una consulta o selecciona una opción rápida.")
+    else:
+        try:
+            dibujar_progreso(panel_estado, 1)
+            reglas = st.session_state.reglas_aprendidas
+            limpias = rastrear_vista_actual(
+                tavily, vista, "Todo (Acclaim Energy + Sector Eléctrico)",
+                filtro_especifico, pregunta, anio_mes, ""
+            )
+
+            if not st.session_state.buscando:
+                panel_estado.empty()
+                st.stop()
+
+            if not limpias:
+                st.session_state.buscando = False
+                panel_estado.empty()
+                st.info("No se encontraron publicaciones recientes para esta consulta.")
+            else:
+                resumen_fuentes = f"{len(limpias)} fuentes relevantes encontradas"
+                dibujar_progreso(panel_estado, 2, resumen_fuentes)
+                contexto = ("\n\n" + "=" * 20 + "\n\n").join(limpias)
+
+                if reglas:
+                    lista_reglas = "\n".join(f"- {r}" for r in reglas)
+                    bloque_usuario = (
+                        f"\nINSTRUCCIONES PRIORITARIAS DEL USUARIO (OBLIGATORIAS - ANULAN CUALQUIER REGLA ANTERIOR SI HAY CONFLICTO):\n"
+                        f"{lista_reglas}\n"
+                        f"Aplica estas instrucciones de forma visible y directa en todo el reporte (por ejemplo, si pide viñetas, usa viñetas '- ' en todo el análisis; si pide brevedad, hazlo muy corto).\n"
+                    )
+                else:
+                    bloque_usuario = ""
+
+                prompt = (
+                    f"Eres analista senior de inteligencia energética en México. Fecha: {fecha_str}. "
+                    f"Módulo: {vista} ({filtro_especifico}). Redacta un reporte EJECUTIVO, MUY ORGANIZADO Y FÁCIL DE ESCANEAR basado solo en estas fuentes.\n"
+                    f"FORMATO VISUAL BASE (no escribas saludos, ni 'Como analista senior...', ni repitas título o fecha):\n"
+                    f"### Puntos Clave en 30 Segundos\n"
+                    f"- Idea principal 1 con dato concreto y enlace integrado.\n"
+                    f"- Idea principal 2 con dato concreto y enlace integrado.\n"
+                    f"- Idea principal 3 con dato concreto y enlace integrado.\n\n"
+                    f"### Análisis Detallado por Tema\n"
+                    f"(Divide la información en 2 a 4 subtítulos claros usando exactamente '#### Nombre del Tema'. "
+                    f"Por defecto redacta en párrafos breves de 3 a 4 renglones sin viñetas, EXCEPTO si las instrucciones prioritarias del usuario piden viñetas u otro formato).\n\n"
+                    f"### Implicaciones para el Sector\n"
+                    f"- Impacto operativo o regulatorio: Breve conclusión práctica.\n\n"
+                    f"REGLAS GENERALES: 1) NO USES NINGÚN ASTERISCO (* o **) EN TODO EL TEXTO. "
+                    f"2) Incrusta enlaces Markdown [Medio u Organismo](URL) dentro del texto sin espacios en la URL (sin lista final de fuentes). "
+                    f"3) Prioriza hechos cercanos a {fecha_str}. 4) No inventes datos.\n"
+                    f"{bloque_usuario}"
+                    f"FUENTES:\n{contexto}\nCONSULTA: {pregunta}"
+                )
+                time.sleep(0.4)
+
+                dibujar_progreso(panel_estado, 3, resumen_fuentes)
+                reporte = llamar_gemini(prompt)
+                texto_sin_simbolos = reporte.replace("**", "").replace("*", "").replace("#", "")
+
+                st.session_state.reporte_md_crudo = reporte
+                st.session_state.reporte_actual = texto_sin_simbolos
+                st.session_state.reporte_html = formatear_reporte_limpio(reporte)
+                st.session_state.buscando = False
+                panel_estado.empty()
+                st.rerun()
+        except Exception as e:
+            st.session_state.buscando = False
+            panel_estado.empty()
+            st.error(f"Ocurrió un error: {e}")
+
+if st.session_state.reporte_html:
+    encabezado_reporte = (
+        f'<div class="tarjeta-reporte">'
+        f'<h2 style="margin-top:0; margin-bottom:4px; color:#1e293b; font-size:23px; font-weight:700;">Reporte de Inteligencia Energética - {vista}</h2>'
+        f'<p style="margin-top:0; margin-bottom:18px; color:#64748b; font-size:14px;">Fecha de emisión: {fecha_str} | Filtro aplicado: {filtro_especifico}</p>'
+        f'<hr style="border:none; border-top:1px solid #e2e8f0; margin-bottom:18px;">'
+        f'{st.session_state.reporte_html}'
+        f'</div>'
+    )
+    st.markdown(encabezado_reporte, unsafe_allow_html=True)
+    archivo_word = generar_word_corporativo(
+        st.session_state.reporte_md_crudo,
+        vista,
+        filtro_especifico,
+        fecha_str
+    )
+    st.download_button(
+        "Descargar reporte corporativo (.docx)",
+        data=archivo_word,
+        file_name=f"Reporte_Acclaim_{vista}_{ahora_mx.strftime('%Y%m%d')}.docx",
+        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
