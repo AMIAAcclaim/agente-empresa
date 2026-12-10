@@ -441,54 +441,85 @@ else:
     if c3.button("Transmisión y Distribución", use_container_width=True):
         st.session_state.consulta_rapida = "Noticias sobre redes de transmisión y subestaciones eléctricas"
 
-with st.expander("Modo Conversación por Voz (Estilo ChatGPT)", expanded=False):
-    st.markdown("""
-    <style>
-    @keyframes pulso_voz {
-        0% { box-shadow: 0 0 0 0 rgba(166, 9, 61, 0.45); }
-        70% { box-shadow: 0 0 0 14px rgba(166, 9, 61, 0); }
-        100% { box-shadow: 0 0 0 0 rgba(166, 9, 61, 0); }
-    }
-    .orbe-amia {
-        width: 54px; height: 54px; border-radius: 50%;
-        background: radial-gradient(circle at 30% 30%, #d91c5c, #a6093d);
-        animation: pulso_voz 2s infinite;
-        margin: 6px auto 12px auto;
-    }
-    </style>
-    <div class="orbe-amia"></div>
-    """, unsafe_allow_html=True)
+st.markdown("""
+<style>
+/* Convierte el widget de audio de Streamlit en un botón circular compacto */
+div[data-testid="stAudioInput"] {
+    width: 48px !important;
+    min-width: 48px !important;
+    max-width: 48px !important;
+    height: 48px !important;
+    overflow: hidden !important;
+    border-radius: 50% !important;
+    background-color: #a6093d !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    margin-top: 26px !important;
+    box-shadow: 0 2px 6px rgba(166, 9, 61, 0.3);
+    cursor: pointer !important;
+}
+div[data-testid="stAudioInput"] > label,
+div[data-testid="stAudioInput"] canvas,
+div[data-testid="stAudioInput"] span,
+div[data-testid="stAudioInput"] p {
+    display: none !important;
+}
+div[data-testid="stAudioInput"] button {
+    background: transparent !important;
+    border: none !important;
+    color: #ffffff !important;
+    width: 48px !important;
+    height: 48px !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+div[data-testid="stAudioInput"] svg {
+    fill: #ffffff !important;
+    color: #ffffff !important;
+    width: 22px !important;
+    height: 22px !important;
+}
+</style>
+""", unsafe_allow_html=True)
 
-    col_mic, col_clear = st.columns([4, 1])
-    with col_mic:
-        audio_charla = st.audio_input("Toca el micrófono y pregúntale a A.M.I.A.:", key="mic_chatgpt")
-    with col_clear:
-        st.write("")
-        st.write("")
-        if st.button("Limpiar charla", use_container_width=True):
+col_input, col_mic = st.columns([11, 1])
+with col_input:
+    pregunta = st.text_input(
+        "Consulta personalizada:",
+        value=st.session_state.consulta_rapida,
+        placeholder="Escribe tu consulta aquí o toca el micrófono..."
+    )
+with col_mic:
+    audio_charla = st.audio_input("Voz", label_visibility="collapsed", key="mic_circular")
+
+if audio_charla is not None:
+    bytes_in = audio_charla.getvalue()
+    hash_actual = hash(bytes_in)
+    if st.session_state.ultimo_hash_audio != hash_actual:
+        st.session_state.ultimo_hash_audio = hash_actual
+        with st.spinner("Escuchando..."):
+            contexto_activo = st.session_state.reporte_actual[:3500] if st.session_state.reporte_actual else ""
+            resp_txt, resp_mp3 = procesar_charla_voz(
+                client, bytes_in, st.session_state.historial_voz, contexto_activo
+            )
+            st.session_state.historial_voz.append({"rol": "assistant", "texto": resp_txt})
+            if resp_mp3:
+                st.audio(resp_mp3, format="audio/mp3", autoplay=True)
+
+if st.session_state.historial_voz:
+    ultimo_msg = st.session_state.historial_voz[-1]
+    col_resp, col_x = st.columns([11, 1])
+    with col_resp:
+        st.info(f"**A.M.I.A.:** {ultimo_msg['texto']}")
+    with col_x:
+        if st.button("✕", help="Cerrar respuesta de voz"):
             st.session_state.historial_voz = []
             st.session_state.ultimo_hash_audio = None
             st.rerun()
 
-    if audio_charla is not None:
-        bytes_in = audio_charla.getvalue()
-        hash_actual = hash(bytes_in)
-        if st.session_state.ultimo_hash_audio != hash_actual:
-            st.session_state.ultimo_hash_audio = hash_actual
-            with st.spinner("A.M.I.A. escuchando y consultando fuentes..."):
-                contexto_activo = st.session_state.reporte_actual[:3500] if st.session_state.reporte_actual else ""
-                resp_txt, resp_mp3 = procesar_charla_voz(
-                    client, bytes_in, st.session_state.historial_voz, contexto_activo
-                )
-                st.session_state.historial_voz.append({"rol": "user", "texto": "(Pregunta por voz)"})
-                st.session_state.historial_voz.append({"rol": "assistant", "texto": resp_txt})
-                if resp_mp3:
-                    st.audio(resp_mp3, format="audio/mp3", autoplay=True)
-
-    for msg in st.session_state.historial_voz[-4:]:
-        if msg["rol"] == "assistant":
-            st.info(f"**A.M.I.A.:** {msg['texto']}")
-pregunta = st.text_input("Consulta personalizada:", value=st.session_state.consulta_rapida, placeholder="Escribe tu consulta aquí...")
 
 def llamar_gemini(prompt_texto):
     modelos = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
