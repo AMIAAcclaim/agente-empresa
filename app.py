@@ -6,7 +6,6 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from PIL import Image
 import streamlit as st
-import streamlit.components.v1 as components
 from google import genai
 from google.genai import types
 from tavily import TavilyClient
@@ -17,7 +16,7 @@ from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from estilos import aplicar_identidad_acclaim, mostrar_logo_sidebar
 from fuentes import MEDIOS_MAPA, rastrear_vista_actual
-from voz_chatgpt import responder_pregunta_voz
+from voz_chatgpt import procesar_audio_y_responder
 
 icono_pestana = Image.open("icono_acclaim.png") if os.path.exists("icono_acclaim.png") else None
 
@@ -119,8 +118,8 @@ if "historial_voz" not in st.session_state:
     st.session_state.historial_voz = []
 if "reset_voz" not in st.session_state:
     st.session_state.reset_voz = 0
-if "ultima_pregunta_voz" not in st.session_state:
-    st.session_state.ultima_pregunta_voz = ""
+if "ultimo_hash_audio" not in st.session_state:
+    st.session_state.ultimo_hash_audio = None
 
 ahora_mx = datetime.now(ZoneInfo("America/Mexico_City"))
 fecha_str = ahora_mx.strftime("%d/%m/%Y")
@@ -443,19 +442,52 @@ else:
         st.session_state.consulta_rapida = "Proyectos solares, eólicos y almacenamiento en baterías en México"
     if c3.button("Transmisión y Distribución", use_container_width=True):
         st.session_state.consulta_rapida = "Noticias sobre redes de transmisión y subestaciones eléctricas"
-voz_detectada = st.query_params.get("voz_q", "")
-if voz_detectada and voz_detectada != st.session_state.ultima_pregunta_voz:
-    st.session_state.ultima_pregunta_voz = voz_detectada
-    st.query_params.clear()
-    with st.spinner(f"A.M.I.A. respondiendo a: '{voz_detectada}'..."):
-        contexto_activo = st.session_state.reporte_actual[:3500] if st.session_state.reporte_actual else ""
-        resp_txt, resp_mp3 = responder_pregunta_voz(
-            client, tavily, voz_detectada, st.session_state.historial_voz, contexto_activo
-        )
-        st.session_state.historial_voz.append({"rol": "user", "texto": voz_detectada})
-        st.session_state.historial_voz.append({"rol": "assistant", "texto": resp_txt})
-        st.session_state.audio_pendiente = resp_mp3
-        st.rerun()
+st.markdown("""
+<style>
+div[data-testid="stAudioInput"] {
+    width: 46px !important;
+    min-width: 46px !important;
+    max-width: 46px !important;
+    height: 46px !important;
+    margin-top: 27px !important;
+    border-radius: 50% !important;
+    overflow: hidden !important;
+    box-shadow: 0 2px 6px rgba(166, 9, 61, 0.35) !important;
+}
+div[data-testid="stAudioInput"] > div {
+    background-color: #a6093d !important;
+    border: none !important;
+    border-radius: 50% !important;
+    padding: 0 !important;
+    width: 46px !important;
+    height: 46px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+div[data-testid="stAudioInput"] button {
+    background-color: transparent !important;
+    border: none !important;
+    width: 46px !important;
+    height: 46px !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+div[data-testid="stAudioInput"] svg {
+    fill: #ffffff !important;
+    color: #ffffff !important;
+    width: 21px !important;
+    height: 21px !important;
+}
+div[data-testid="stAudioInput"] canvas,
+div[data-testid="stAudioInput"] span,
+div[data-testid="stAudioInput"] p {
+    display: none !important;
+}
+</style>
+""", unsafe_allow_html=True)
 
 col_input, col_mic = st.columns([11, 1])
 with col_input:
@@ -465,80 +497,46 @@ with col_input:
         placeholder="Escribe tu consulta aquí o toca el micrófono para hablar..."
     )
 with col_mic:
-    components.html("""
-    <style>
-        body { margin: 0; padding: 0; background: transparent; display: flex; justify-content: center; align-items: flex-end; height: 74px; }
-        #btn-mic {
-            width: 46px; height: 46px; border-radius: 50%;
-            background-color: #a6093d; border: none; color: white;
-            cursor: pointer; display: flex; align-items: center; justify-content: center;
-            box-shadow: 0 2px 6px rgba(166, 9, 61, 0.35); transition: all 0.2s ease;
-        }
-        #btn-mic:hover { background-color: #7a062c; transform: scale(1.05); }
-        #btn-mic.escuchando {
-            background-color: #e11d48;
-            animation: pulso 1.2s infinite;
-        }
-        @keyframes pulso {
-            0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.6); }
-            70% { box-shadow: 0 0 0 12px rgba(225, 29, 72, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
-        }
-    </style>
-    <button id="btn-mic" title="Toca para hablar con A.M.I.A.">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/>
-        </svg>
-    </button>
-    <script>
-        const btn = document.getElementById('btn-mic');
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (SpeechRecognition) {
-            const rec = new SpeechRecognition();
-            rec.lang = 'es-MX';
-            rec.interimResults = false;
-            rec.maxAlternatives = 1;
+    audio_charla = st.audio_input(
+        "Voz",
+        label_visibility="collapsed",
+        key=f"mic_nativo_{st.session_state.reset_voz}"
+    )
 
-            btn.onclick = () => {
-                btn.classList.add('escuchando');
-                rec.start();
-            };
-
-            rec.onresult = (event) => {
-                btn.classList.remove('escuchando');
-                const texto = event.results[0][0].transcript;
-                const url = new URL(window.parent.location.href);
-                url.searchParams.set('voz_q', texto);
-                window.parent.location.href = url.toString();
-            };
-
-            rec.onerror = () => { btn.classList.remove('escuchando'); };
-            rec.onend = () => { btn.classList.remove('escuchando'); };
-        } else {
-            btn.onclick = () => alert("Tu navegador no soporta reconocimiento de voz directo. Usa Chrome o Edge.");
-        }
-    </script>
-    """, height=76)
+if audio_charla is not None:
+    bytes_in = audio_charla.getvalue()
+    hash_actual = hash(bytes_in)
+    if st.session_state.get("ultimo_hash_audio") != hash_actual:
+        st.session_state.ultimo_hash_audio = hash_actual
+        with st.spinner("🎙️ A.M.I.A. escuchando y pensando..."):
+            contexto_activo = st.session_state.reporte_actual[:3500] if st.session_state.reporte_actual else ""
+            txt_usuario, resp_txt, resp_mp3 = procesar_audio_y_responder(
+                client, tavily, bytes_in, st.session_state.historial_voz, contexto_activo
+            )
+            if txt_usuario:
+                st.session_state.historial_voz.append({"rol": "user", "texto": txt_usuario})
+            st.session_state.historial_voz.append({"rol": "assistant", "texto": resp_txt})
+            st.session_state.audio_pendiente = resp_mp3
+            st.rerun()
 
 if st.session_state.get("audio_pendiente"):
     st.audio(st.session_state.audio_pendiente, format="audio/mp3", autoplay=True)
     st.session_state.audio_pendiente = None
 
 if st.session_state.historial_voz:
-    col_chat, col_limpiar = st.columns([10, 2])
+    col_chat, col_cerrar = st.columns([11, 1])
     with col_chat:
         for msg in st.session_state.historial_voz[-4:]:
             if msg["rol"] == "user":
                 st.caption(f"🗣️ **Tú:** {msg['texto']}")
             else:
                 st.info(f"🎙️ **A.M.I.A.:** {msg['texto']}")
-    with col_limpiar:
-        if st.button("🗑️ Limpiar chat", key=f"btn_limpiar_{st.session_state.reset_voz}", use_container_width=True):
+    with col_cerrar:
+        if st.button("✕", key=f"cerrar_voz_{st.session_state.reset_voz}", help="Cerrar y limpiar charla"):
             st.session_state.historial_voz = []
-            st.session_state.ultima_pregunta_voz = ""
+            st.session_state.ultimo_hash_audio = None
             st.session_state.audio_pendiente = None
             st.session_state.reset_voz += 1
-            st.query_params.clear()
             st.rerun()
 def llamar_gemini(prompt_texto):
     modelos = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
