@@ -440,22 +440,20 @@ else:
         st.session_state.consulta_rapida = "Proyectos solares, eólicos y almacenamiento en baterías en México"
     if c3.button("Transmisión y Distribución", use_container_width=True):
         st.session_state.consulta_rapida = "Noticias sobre redes de transmisión y subestaciones eléctricas"
-
 st.markdown("""
 <style>
-/* Convierte el widget de audio de Streamlit en un botón circular compacto */
 div[data-testid="stAudioInput"] {
-    width: 48px !important;
-    min-width: 48px !important;
-    max-width: 48px !important;
-    height: 48px !important;
+    width: 46px !important;
+    min-width: 46px !important;
+    max-width: 46px !important;
+    height: 46px !important;
     overflow: hidden !important;
     border-radius: 50% !important;
     background-color: #a6093d !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    margin-top: 26px !important;
+    margin-top: 27px !important;
     box-shadow: 0 2px 6px rgba(166, 9, 61, 0.3);
     cursor: pointer !important;
 }
@@ -469,8 +467,8 @@ div[data-testid="stAudioInput"] button {
     background: transparent !important;
     border: none !important;
     color: #ffffff !important;
-    width: 48px !important;
-    height: 48px !important;
+    width: 46px !important;
+    height: 46px !important;
     padding: 0 !important;
     display: flex !important;
     align-items: center !important;
@@ -479,8 +477,8 @@ div[data-testid="stAudioInput"] button {
 div[data-testid="stAudioInput"] svg {
     fill: #ffffff !important;
     color: #ffffff !important;
-    width: 22px !important;
-    height: 22px !important;
+    width: 21px !important;
+    height: 21px !important;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -519,8 +517,6 @@ if st.session_state.historial_voz:
             st.session_state.historial_voz = []
             st.session_state.ultimo_hash_audio = None
             st.rerun()
-
-
 def llamar_gemini(prompt_texto):
     modelos = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
     ultimo = None
