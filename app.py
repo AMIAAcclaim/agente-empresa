@@ -16,6 +16,7 @@ from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from estilos import aplicar_identidad_acclaim, mostrar_logo_sidebar
 from fuentes import MEDIOS_MAPA, rastrear_vista_actual
+from voz_chatgpt import procesar_charla_voz
 
 icono_pestana = Image.open("icono_acclaim.png") if os.path.exists("icono_acclaim.png") else None
 
@@ -99,7 +100,6 @@ st.markdown("""
 }
 </style>
 """, unsafe_allow_html=True)
-
 if "vista_actual" not in st.session_state:
     st.session_state.vista_actual = "Inicio"
 if "reglas_aprendidas" not in st.session_state:
@@ -114,6 +114,10 @@ if "reporte_html" not in st.session_state:
     st.session_state.reporte_html = ""
 if "reporte_md_crudo" not in st.session_state:
     st.session_state.reporte_md_crudo = ""
+if "historial_voz" not in st.session_state:
+    st.session_state.historial_voz = []
+if "ultimo_hash_audio" not in st.session_state:
+    st.session_state.ultimo_hash_audio = None
 
 ahora_mx = datetime.now(ZoneInfo("America/Mexico_City"))
 fecha_str = ahora_mx.strftime("%d/%m/%Y")
@@ -135,6 +139,7 @@ def iniciar_busqueda():
 
 def detener_busqueda():
     st.session_state.buscando = False
+
 def agregar_borde_inferior(parrafo, color_hex="A6093D", grosor="14"):
     pPr = parrafo._p.get_or_add_pPr()
     pBdr = parse_xml(f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="{grosor}" w:space="6" w:color="{color_hex}"/></w:pBdr>')
@@ -209,7 +214,6 @@ def escribir_linea_con_links(parrafo, texto):
         r.font.name = "Calibri"
         r.font.size = Pt(10.5)
         r.font.color.rgb = RGBColor(30, 41, 59)
-
 def generar_word_corporativo(texto_md, modulo, filtro, fecha_emision):
     doc = Document()
     seccion = doc.sections[0]
@@ -369,7 +373,6 @@ def dibujar_progreso(contenedor, paso_activo, detalle_paso2=""):
         else:
             filas_html += f'<div class="fila-paso-amia"><div class="circulo-pendiente"></div><span class="texto-pendiente">{texto_curso}</span></div>'
     contenedor.markdown(f'<div class="caja-progreso-amia">{filas_html}</div>', unsafe_allow_html=True)
-
 with st.sidebar:
     mostrar_logo_sidebar()
     st.divider()
@@ -437,6 +440,54 @@ else:
         st.session_state.consulta_rapida = "Proyectos solares, eólicos y almacenamiento en baterías en México"
     if c3.button("Transmisión y Distribución", use_container_width=True):
         st.session_state.consulta_rapida = "Noticias sobre redes de transmisión y subestaciones eléctricas"
+
+with st.expander("Modo Conversación por Voz (Estilo ChatGPT)", expanded=False):
+    st.markdown("""
+    <style>
+    @keyframes pulso_voz {
+        0% { box-shadow: 0 0 0 0 rgba(166, 9, 61, 0.45); }
+        70% { box-shadow: 0 0 0 14px rgba(166, 9, 61, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(166, 9, 61, 0); }
+    }
+    .orbe-amia {
+        width: 54px; height: 54px; border-radius: 50%;
+        background: radial-gradient(circle at 30% 30%, #d91c5c, #a6093d);
+        animation: pulso_voz 2s infinite;
+        margin: 6px auto 12px auto;
+    }
+    </style>
+    <div class="orbe-amia"></div>
+    """, unsafe_allow_html=True)
+
+    col_mic, col_clear = st.columns([4, 1])
+    with col_mic:
+        audio_charla = st.audio_input("Toca el micrófono y pregúntale a A.M.I.A.:", key="mic_chatgpt")
+    with col_clear:
+        st.write("")
+        st.write("")
+        if st.button("Limpiar charla", use_container_width=True):
+            st.session_state.historial_voz = []
+            st.session_state.ultimo_hash_audio = None
+            st.rerun()
+
+    if audio_charla is not None:
+        bytes_in = audio_charla.getvalue()
+        hash_actual = hash(bytes_in)
+        if st.session_state.ultimo_hash_audio != hash_actual:
+            st.session_state.ultimo_hash_audio = hash_actual
+            with st.spinner("A.M.I.A. escuchando y consultando fuentes..."):
+                contexto_activo = st.session_state.reporte_actual[:3500] if st.session_state.reporte_actual else ""
+                resp_txt, resp_mp3 = procesar_charla_voz(
+                    client, bytes_in, st.session_state.historial_voz, contexto_activo
+                )
+                st.session_state.historial_voz.append({"rol": "user", "texto": "(Pregunta por voz)"})
+                st.session_state.historial_voz.append({"rol": "assistant", "texto": resp_txt})
+                if resp_mp3:
+                    st.audio(resp_mp3, format="audio/mp3", autoplay=True)
+
+    for msg in st.session_state.historial_voz[-4:]:
+        if msg["rol"] == "assistant":
+            st.info(f"**A.M.I.A.:** {msg['texto']}")
 pregunta = st.text_input("Consulta personalizada:", value=st.session_state.consulta_rapida, placeholder="Escribe tu consulta aquí...")
 
 def llamar_gemini(prompt_texto):
