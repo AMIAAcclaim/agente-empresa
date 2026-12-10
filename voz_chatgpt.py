@@ -20,13 +20,28 @@ def texto_a_voz_rapida(texto):
         asyncio.set_event_loop(loop)
         return loop.run_until_complete(_generar_audio_async(texto, VOZ_ASISTENTE))
 
-def responder_pregunta_voz(client, tavily_client, pregunta_usuario, historial_chat, contexto_reporte=""):
-    historial_texto = "\n".join(
-        f"{'Usuario' if m['rol'] == 'user' else 'A.M.I.A.'}: {m['texto']}"
-        for m in historial_chat[-6:]
-    )
+def procesar_audio_y_responder(client, tavily_client, audio_bytes, historial_chat, contexto_reporte=""):
+    # 1. Transcribir primero lo que dijo el usuario para mostrarlo en pantalla
+    pregunta_usuario = ""
+    for mod in ["gemini-2.5-flash", "gemini-2.0-flash"]:
+        try:
+            t_resp = client.models.generate_content(
+                model=mod,
+                contents=[
+                    "Transcribe exactamente lo que dice el usuario en español. Devuelve SOLO la frase transcrita sin comillas ni puntos extra.",
+                    types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav")
+                ]
+            )
+            pregunta_usuario = t_resp.text.strip()
+            if pregunta_usuario:
+                break
+        except Exception:
+            continue
 
-    # Si el usuario pide noticias o datos actuales y no hay reporte abierto, busca rápido en Tavily
+    if not pregunta_usuario:
+        return "", "No alcancé a escucharte bien. Intenta hablar más cerca del micrófono.", None
+
+    # 2. Buscar noticias si pregunta por actualidad y no hay reporte abierto
     noticias_extra = ""
     palabras_busqueda = ["noticia", "hoy", "reciente", "cenace", "cfe", "cre", "sener", "tarifa", "mercado", "ley", "reforma", "acclaim", "qué pasa", "que pasa"]
     if any(p in pregunta_usuario.lower() for p in palabras_busqueda) and not contexto_reporte:
@@ -40,22 +55,25 @@ def responder_pregunta_voz(client, tavily_client, pregunta_usuario, historial_ch
         except Exception:
             noticias_extra = ""
 
+    historial_texto = "\n".join(
+        f"{'Usuario' if m['rol'] == 'user' else 'A.M.I.A.'}: {m['texto']}"
+        for m in historial_chat[-6:]
+    )
+
     prompt_sistema = (
         "Eres A.M.I.A., el asistente ejecutivo de voz de Acclaim Energy México. "
         "Hablas como en una llamada natural estilo ChatGPT: tono cercano, ágil, claro y profesional.\n"
-        "REGLAS ESTRICTAS DE VOZ:\n"
-        "1. Responde máximo en 2 o 3 oraciones cortas (45 palabras máx.) para que sea fluido.\n"
-        "2. NO uses asteriscos, viñetas, símbolos, paréntesis ni URLs.\n"
-        "3. Escribe siglas como se pronuncian (ej. 'la CRE', 'CENACE', 'CFE').\n"
-        f"\nHISTORIAL RECIENTE:\n{historial_texto}\n"
-        f"\nCONTEXTO DEL REPORTE EN PANTALLA:\n{contexto_reporte}\n"
-        f"\nNOTICIAS RECIENTES ENCONTRADAS:\n{noticias_extra}\n"
-        f"\nPREGUNTA DEL USUARIO: {pregunta_usuario}\n"
-        "Responde directo con naturalidad y devuelve SOLO lo que vas a decir en voz alta."
+        "REGLAS DE VOZ: 1) Responde en máximo 2 o 3 oraciones cortas (45 palabras máx.). "
+        "2) NO uses asteriscos, viñetas, símbolos ni URLs. "
+        "3) Escribe siglas como se pronuncian (ej. 'la CRE', 'CENACE', 'CFE').\n"
+        f"\nHISTORIAL:\n{historial_texto}\n"
+        f"\nREPORTE EN PANTALLA:\n{contexto_reporte}\n"
+        f"\nNOTICIAS ENCONTRADAS:\n{noticias_extra}\n"
+        f"\nPREGUNTA: {pregunta_usuario}\n"
+        "Devuelve SOLO lo que vas a decir en voz alta."
     )
 
-    modelos = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"]
-    for modelo in modelos:
+    for modelo in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"]:
         try:
             resp = client.models.generate_content(
                 model=modelo,
@@ -64,7 +82,8 @@ def responder_pregunta_voz(client, tavily_client, pregunta_usuario, historial_ch
             )
             respuesta_texto = resp.text.replace("*", "").replace("#", "").strip()
             audio_respuesta = texto_a_voz_rapida(respuesta_texto)
-            return respuesta_texto, audio_respuesta
+            return pregunta_usuario, respuesta_texto, audio_respuesta
         except Exception:
             continue
-    return "Disculpa, tuve un problema al procesar tu consulta. ¿Me la puedes repetir?", None
+
+    return pregunta_usuario, "Tuve un problema al procesar tu consulta. ¿Me la repites?", None
